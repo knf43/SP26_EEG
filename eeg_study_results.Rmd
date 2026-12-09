@@ -20,6 +20,7 @@ library(knitr)
 BEHAVIORAL_DIR <- "~/Desktop/SP26_data/behavioral_output/initial"
 ANOVA_DIR      <- "~/Desktop/SP26_data/erp_output/anova"
 EXPORT_DIR     <- "~/Kaylee_SP26"
+RESPONSE_DIR   <- "~/Kaylee_SP26/response_locked"
 FIGURE_DIR     <- "figures"
 
 COMPONENTS <- tribble(
@@ -27,12 +28,14 @@ COMPONENTS <- tribble(
   "LAN_verb",  "LAN, verb violation",  "225 to 300 ms", "F7, F3, FC5",      "F3",
   "N400_verb", "N400, verb violation", "300 to 500 ms", "Cz, CP1, CP2, Pz", "Pz",
   "P600_verb", "P600, verb violation", "400 to 700 ms", "Cz, CP1, CP2, Pz", "Pz",
+  "P600_verb_late", "P600, verb violation, 500 to 700 ms", "500 to 700 ms", "Cz, CP1, CP2, Pz", "Pz",
   "PrAN_verb", "PrAN, verb stress",    "136 to 280 ms", "F3, FCz, FC1, Cz", "F3",
   "PrAN_verb_left", "PrAN, verb stress, left anterior", "136 to 280 ms", "F7, F3, FC5", "FC5",
   "PrAN_noun", "PrAN, noun cue",       "136 to 280 ms", "F3, FCz, FC1, Cz", "F3",
   "LAN_noun",  "LAN, noun violation",  "225 to 300 ms", "F7, F3, FC5",      "F7",
   "N400_noun", "N400, noun violation", "300 to 500 ms", "Cz, CP1, CP2, Pz", "Pz",
-  "P600_noun", "P600, noun violation", "400 to 700 ms", "Cz, CP1, CP2, Pz", "Pz"
+  "P600_noun", "P600, noun violation", "400 to 700 ms", "Cz, CP1, CP2, Pz", "Pz",
+  "P600_noun_late", "P600, noun violation, 500 to 700 ms", "500 to 700 ms", "Cz, CP1, CP2, Pz", "Pz"
 )
 
 MODEL_LABELS <- c(
@@ -43,6 +46,7 @@ MODEL_LABELS <- c(
   rt_training       = "Reaction time, training",
   accuracy_training = "Accuracy, training",
   PrAN_training     = "PrAN, verb stress during training",
+  late_training     = "Amplitude from 600 to 800 ms during training",
   PrAN_noun_early      = "PrAN, noun cue, 136 to 200 ms",
   PrAN_verb_six        = "Noun cue and verb stress, six conditions",
   PrAN_verb_left_six   = "Noun cue and verb stress, six conditions, left anterior",
@@ -80,6 +84,11 @@ late_rt_model   <- read_results(ANOVA_DIR, "late_training_rt_model.csv")
 late_rt_group   <- read_results(ANOVA_DIR, "late_training_rt_by_group.csv")
 late_means      <- read_results(ANOVA_DIR, "late_training_means.csv")
 acoustics       <- read_results(EXPORT_DIR, "noun_acoustics_summary.csv")
+press_anova     <- read_results(RESPONSE_DIR, "response_anova.csv")
+press_followup  <- read_results(RESPONSE_DIR, "response_followup.csv")
+press_means     <- read_results(RESPONSE_DIR, "response_means.csv")
+press_times     <- read_results(RESPONSE_DIR, "response_press_times.csv")
+press_counts    <- read_results(RESPONSE_DIR, "sp26_response_counts.csv")
 permutation     <- read_results(ANOVA_DIR, "permutation_tests.csv")
 topography    <- read_results(EXPORT_DIR, "sp26_topography_means.csv")
 
@@ -97,35 +106,12 @@ format_value <- function(value, measure) {
 fixed <- function(model_name, term_name) {
   row    <- filter(fixed_effects, model == model_name, term == term_name)
   letter <- if (str_starts(model_name, "rt")) "t" else "z"
-  minus(sprintf("*β* = %.3f, *SE* = %.3f, *%s* = %.2f, %s",
-                row$estimate, row$se, letter, row$statistic, p_value(row$p)))
+  minus(sprintf("*%s* = %.2f, %s", letter, row$statistic, p_value(row$p)))
 }
 
 percent_longer <- function(model_name, term_name) {
   row <- filter(fixed_effects, model == model_name, term == term_name)
   sprintf("%.1f", (10^row$estimate - 1) * 100)
-}
-
-comparison <- function(model_name, group_name, phase_name) {
-  row <- filter(comparisons, model == model_name, group == group_name,
-                phase == phase_name)
-  minus(sprintf("*z* = %.2f, %s", row$z, p_value(row$p)))
-}
-
-prepost_mean <- function(cue_name, group_name, phase_name, match_name, measure) {
-  prepost |>
-    filter(cue == cue_name, group == group_name, phase == phase_name,
-           match == match_name) |>
-    pull(all_of(measure)) |>
-    format_value(measure)
-}
-
-phase_mean <- function(cue_name, group_name, phase_name, measure) {
-  prepost |>
-    filter(cue == cue_name, group == group_name, phase == phase_name) |>
-    pull(all_of(measure)) |>
-    mean() |>
-    format_value(measure)
 }
 
 match_mean <- function(cue_name, match_name, measure) {
@@ -151,34 +137,13 @@ stress_mean <- function(group_name, stress_name, measure) {
 
 anova_result <- function(model_name, effect_name) {
   row <- filter(anova, model == model_name, effect == effect_name)
-  sprintf("*F*(%s, %s) = %.2f, %s, η~p~^2^ = %s", row$df1, row$df2, row$F,
-          p_value(row$p), str_remove(sprintf("%.2f", row$pes), "^0"))
-}
-
-cue_result <- function(model_name, effect_name) {
-  row <- filter(cue_anova, model == model_name, effect == effect_name)
-  sprintf("*F*(%s, %s) = %.2f, %s, η~p~^2^ = %s", row$df1, row$df2, row$F,
-          p_value(row$p), str_remove(sprintf("%.2f", row$pes), "^0"))
+  sprintf("*F*(%s, %s) = %.2f, %s", row$df1, row$df2, row$F, p_value(row$p))
 }
 
 cue_mean <- function(model_name, cue = c("a", "c"), stress = c("paroxytone", "oxytone")) {
   cue_cell_means |>
     filter(model == model_name, splice %in% cue, verb_stress %in% stress) |>
     amplitude_mean()
-}
-
-difference <- function(model_name, group_name, time_name) {
-  row <- filter(differences, model == model_name, group == group_name,
-                time == time_name)
-  minus(sprintf("%.2f µV, %s", row$estimate, p_value(row$p.value)))
-}
-
-block_differences <- function(group_name) {
-  map_chr(1:4, \(block) {
-    paste0("block ", block, ", ",
-           difference("PrAN_training", group_name, paste0("block", block)))
-  }) |>
-    paste(collapse = "; ")
 }
 
 amplitude_mean <- function(rows) {
@@ -227,13 +192,6 @@ group_mean <- function(model_name, group_name, variable, level) {
     amplitude_mean()
 }
 
-block_means <- function(group_name) {
-  values <- map_chr(1:4, \(block) {
-    group_mean("PrAN_training", group_name, "block", paste0("block", block))
-  })
-  paste0(paste(values[1:3], collapse = ", "), ", and ", values[4], " \u00b5V")
-}
-
 stress_phase_mean <- function(model_name, group_name, stress, phase_name) {
   cell_means |>
     filter(model == model_name, group == group_name, verb_stress == stress,
@@ -241,31 +199,14 @@ stress_phase_mean <- function(model_name, group_name, stress, phase_name) {
     amplitude_mean()
 }
 
-phase_change <- function(model_name, group_name, stress) {
-  row <- filter(phase_by_stress, model == model_name, group == group_name,
-                verb_stress == stress)
-  minus(sprintf("%.2f µV, %s", row$estimate, p_value(row$p)))
-}
-
 acoustic <- function(measure_name, column, digits = 1) {
   row <- filter(acoustics, measure == measure_name)
   minus(sprintf(paste0("%.", digits, "f"), row[[column]]))
 }
 
-acoustic_test <- function(measure_name) {
-  row <- filter(acoustics, measure == measure_name)
-  minus(sprintf("*t*(%d) = %.2f, %s", row$items - 1, row$t, p_value(row$p)))
-}
-
 late_result <- function(effect_name) {
   row <- filter(late_anova, effect == effect_name)
-  sprintf("*F*(%s, %s) = %.2f, %s, η~p~^2^ = %s", row$df1, row$df2, row$F,
-          p_value(row$p), str_remove(sprintf("%.2f", row$pes), "^0"))
-}
-
-late_difference <- function(group_name) {
-  row <- filter(late_followup, group == group_name)
-  minus(sprintf("%.2f µV, %s", row$estimate, p_value(row$p)))
+  sprintf("*F*(%s, %s) = %.2f, %s", row$df1, row$df2, row$F, p_value(row$p))
 }
 
 late_mean <- function(group_name, stress, variable) {
@@ -278,14 +219,30 @@ late_mean <- function(group_name, stress, variable) {
 
 late_fixed <- function(term_name) {
   row <- filter(late_rt_model, term == term_name)
-  minus(sprintf("*β* = %.2f, *SE* = %.2f, *t* = %.2f, %s",
-                row$estimate, row$se, row$t, p_value(row$p)))
+  minus(sprintf("*t* = %.2f, %s", row$t, p_value(row$p)))
 }
 
 late_slope <- function(group_name) {
   row <- filter(late_rt_group, group == group_name)
-  minus(sprintf("*β* = %.2f, *SE* = %.2f, *z* = %.2f, %s",
-                row$estimate, row$se, row$z, p_value(row$p)))
+  minus(sprintf("*z* = %.2f, %s", row$z, p_value(row$p)))
+}
+
+press_result <- function(window_name, effect_name) {
+  row <- filter(press_anova, window == window_name, effect == effect_name)
+  sprintf("*F*(%s, %s) = %.2f, %s", row$df1, row$df2, row$F, p_value(row$p))
+}
+
+press_mean <- function(window_name, group_name, stress = c("oxytone", "paroxytone")) {
+  value <- press_means |>
+    filter(window == window_name, group == group_name, verb_stress %in% stress) |>
+    pull(mean) |>
+    mean()
+  minus(sprintf("%.2f", value))
+}
+
+press_time <- function(group_name, stress) {
+  row <- filter(press_times, group == group_name, verb_stress == stress)
+  format(row$press_ms, big.mark = ",")
 }
 
 label_effect <- function(x) str_replace_all(x, EFFECT_LABELS)
@@ -297,10 +254,10 @@ permutation_table <- bind_rows(anova, mutate(cue_anova, model = paste0(model, "_
   inner_join(select(permutation, model, effect = anova_effect, p_permutation, permutations),
              by = c("model", "effect")) |>
   mutate(agree = (p < .05) == (p_permutation < .05)) |>
-  arrange(match(model, c("LAN_verb", "N400_verb", "P600_verb", "PrAN_verb",
+  arrange(match(model, c("LAN_verb", "N400_verb", "P600_verb", "P600_verb_late", "PrAN_verb",
                          "PrAN_verb_left", "PrAN_verb_six", "PrAN_verb_left_six",
                          "PrAN_noun", "PrAN_noun_early", "PrAN_noun_early_left",
-                         "LAN_noun", "N400_noun", "P600_noun")))
+                         "LAN_noun", "N400_noun", "P600_noun", "P600_noun_late")))
 
 # participants and electrodes
 behavioral_n <- distinct(prepost, group, participants) |> deframe()
@@ -326,6 +283,279 @@ noun_lan_range <- electrode_means |>
   abs() |>
   max() |>
   sprintf(fmt = "%.2f")
+
+# tables
+checks <- read_results(BEHAVIORAL_DIR, "behavioral_model_checks.csv")
+
+LEVEL_LABELS <- c(Mismatch = "Mismatched", Match = "Matched", oxytone = "Oxytone",
+                  paroxytone = "Paroxytone", c = "Oxytone cue", a = "Paroxytone cue")
+
+TIME_LABELS <- c(pre = "Pre", post = "Post", block1 = "1", block2 = "2",
+                 block3 = "3", block4 = "4")
+
+ROI_LABELS <- c(PrAN_verb      = "Centrofrontal (F3, FCz, FC1, Cz)",
+                PrAN_verb_left = "Left anterior (F7, F3, FC5)")
+
+MODEL_DESCRIPTIONS <- tribble(
+  ~model,              ~fixed,                                             ~random,                                              ~responses,
+  "rt_verb",           "Group × Phase × Match, Group × Match × Accuracy",  "Participant (intercept, Phase), Item (intercept)",        "Correct and incorrect",
+  "rt_noun",           "Group × Phase × Match, Group × Match × Accuracy",  "Participant (intercept, Phase), Item (intercept)",        "Correct and incorrect",
+  "accuracy_verb",     "Group × Phase × Match",                            "Participant (intercept, Phase), Item (intercept)",        "All",
+  "accuracy_noun",     "Group × Phase × Match",                            "Participant (intercept, Phase), Item (intercept)",        "All",
+  "rt_training",       "Group × Trial Number × Verb Stress",               "Participant (intercept, Trial Number), Item (intercept)", "Correct",
+  "accuracy_training", "Group × Trial Number × Verb Stress",               "Participant (intercept, Trial Number), Item (intercept)", "All")
+
+ACOUSTIC_LABELS <- c(
+  noun_duration          = "Noun duration (ms)",
+  syllable_1_duration    = "Duration of the first syllable (ms)",
+  syllable_2_duration    = "Duration of the second syllable (ms)",
+  f0_event_to_syllable_2 = "Noun F0 event to the second syllable (ms)",
+  f0_event_to_verb       = "Noun F0 event to the verb (ms)",
+  f0_syllable_1          = "F0 of the first syllable (semitones)",
+  f0_syllable_2          = "F0 of the second syllable (semitones)",
+  f0_rise                = "F0 rise from the first to the second syllable (semitones)",
+  f0_peak                = "F0 peak (semitones)",
+  f0_peak_time           = "Time of the F0 peak after the noun F0 event (ms)",
+  intensity_syllable_1   = "Intensity of the first syllable (dB)",
+  intensity_syllable_2   = "Intensity of the second syllable (dB)")
+
+PRESS_WINDOWS <- c("-400 to -200" = "400 to 200 ms before the press",
+                   "-200 to 0"    = "200 ms before the press",
+                   "0 to 200"     = "200 ms after the press")
+
+number <- function(x, digits = 2) minus(sprintf(paste0("%.", digits, "f"), x))
+
+interval <- function(lower, upper, digits = 2) {
+  paste0("[", number(lower, digits), ", ", number(upper, digits), "]")
+}
+
+# p value of a table cell, in bold below .05
+plain_p <- function(p) {
+  text <- if_else(p < .001, "<\u00a0.001", str_remove(sprintf("%.3f", p), "^0"))
+  if_else(p < .05, paste0("**", text, "**"), text)
+}
+
+with_group_and_phase <- function(variable, time = "phase") {
+  c(paste0("group:", variable), paste0(time, ":", variable),
+    paste0("group:", time, ":", variable))
+}
+
+# smallest p value of a set of effects that the text reports as not significant
+smallest_p <- function(model_name, effects, table = anova) {
+  rows <- filter(table, model == model_name, effect %in% effects)
+  stopifnot(nrow(rows) == length(effects), min(rows$p) >= .05)
+  paste("smallest", p_value(min(rows$p)))
+}
+
+smallest_press_p <- function(effect_name, windows = names(PRESS_WINDOWS)) {
+  rows <- filter(press_anova, effect == effect_name, window %in% windows)
+  stopifnot(nrow(rows) == length(windows), min(rows$p) >= .05)
+  paste("smallest", p_value(min(rows$p)))
+}
+
+# the two conditions, their difference and its test for each group and phase
+comparison_table <- function(model_names, roi = NULL) {
+  rows   <- filter(differences, model %in% model_names)
+  levels <- str_split_1(rows$contrast[1], " - ")
+  means  <- erp_means |>
+    filter(model %in% model_names) |>
+    select(model, group, time, level, mean) |>
+    pivot_wider(names_from = level, values_from = mean)
+  table <- rows |>
+    left_join(means, by = c("model", "group", "time")) |>
+    arrange(match(model, model_names), group, match(time, names(TIME_LABELS))) |>
+    transmute(ROI = roi[match(model, model_names)], Group = group,
+              Phase = unname(TIME_LABELS[time]),
+              first = number(.data[[levels[1]]]), second = number(.data[[levels[2]]]),
+              `Difference (µV)` = number(estimate),
+              `95% CI` = interval(lower, upper), `*p*` = plain_p(p.value))
+  names(table)[names(table) == "first"]  <- paste(LEVEL_LABELS[[levels[1]]], "(µV)")
+  names(table)[names(table) == "second"] <- paste(LEVEL_LABELS[[levels[2]]], "(µV)")
+  if (any(str_detect(rows$time, "block"))) table <- rename(table, Block = Phase)
+  kable(table, align = c(rep("l", ncol(table) - 5), rep("r", 5)))
+}
+
+# mismatched and matched trials and their comparison for each cue, group and phase
+behaviour_table <- function(measure) {
+  unit  <- if (measure == "rt") "(ms)" else "(%)"
+  means <- prepost |>
+    select(cue, group, phase, match, value = all_of(paste0(measure, "_mean"))) |>
+    pivot_wider(names_from = match, values_from = value)
+  table <- comparisons |>
+    filter(str_starts(model, measure)) |>
+    mutate(cue = str_remove(model, "^.*_")) |>
+    left_join(means, by = c("cue", "group", "phase")) |>
+    arrange(desc(cue), group, desc(phase)) |>
+    transmute(Cue = str_to_sentence(cue), Group = group, Phase = str_to_sentence(phase),
+              Mismatched = format_value(Mismatch, measure),
+              Matched = format_value(Match, measure),
+              `*z*` = number(z), `*p*` = plain_p(p))
+  names(table)[4:5] <- paste(names(table)[4:5], unit)
+  kable(table, align = "lllrrrr")
+}
+
+training_table <- function() {
+  expand_grid(measure = c("accuracy_mean", "rt_mean"), group = c("L1", "L2")) |>
+    mutate(blocks = map2(group, measure, \(g, m) map_chr(1:4, \(b) training_mean(g, b, m))),
+           oxytone    = map2_chr(group, measure, \(g, m) stress_mean(g, "oxytone", m)),
+           paroxytone = map2_chr(group, measure, \(g, m) stress_mean(g, "paroxytone", m))) |>
+    transmute(Measure = if_else(measure == "rt_mean", "Reaction time (ms)", "Accuracy (%)"),
+              Group = group,
+              `Block 1` = map_chr(blocks, 1), `Block 2` = map_chr(blocks, 2),
+              `Block 3` = map_chr(blocks, 3), `Block 4` = map_chr(blocks, 4),
+              `Oxytone stems` = oxytone, `Paroxytone stems` = paroxytone) |>
+    kable(align = "llrrrrrr")
+}
+
+fixed_table <- function(rows) {
+  rows |>
+    filter(term != "(Intercept)") |>
+    transmute(Model = MODEL_LABELS[model], Effect = label_effect(term),
+              `β` = number(estimate, 3), SE = sprintf("%.3f", se),
+              `95% CI` = interval(estimate - 1.96 * se, estimate + 1.96 * se, 3),
+              `*t* or *z*` = number(statistic), `*p*` = plain_p(p)) |>
+    kable(align = "llrrrrr")
+}
+
+anova_rows <- function(rows) {
+  transmute(rows, Effect = label_effect(effect), df = paste(df1, df2, sep = ", "),
+            `*F*` = sprintf("%.2f", F), `*p*` = plain_p(p),
+            `η~p~^2^` = str_remove(sprintf("%.2f", pes), "^0"))
+}
+
+model_table <- function() {
+  MODEL_DESCRIPTIONS |>
+    left_join(checks, by = "model") |>
+    transmute(Model = MODEL_LABELS[model], `Fixed effects` = fixed,
+              `Random effects` = random, Responses = responses,
+              Observations = format(observations, big.mark = ","),
+              `Marginal *R*^2^` = str_remove(sprintf("%.2f", r2_marginal), "^0"),
+              `Conditional *R*^2^` = str_remove(sprintf("%.2f", r2_conditional), "^0")) |>
+    kable(align = "llllrrr",
+          caption = "Behavioural models. A × B means both variables and their interaction. Marginal *R*^2^ is the variance explained by the fixed effects, and conditional *R*^2^ is the variance explained by the fixed and the random effects.")
+}
+
+check_range <- function(column, models = c("rt_verb", "rt_noun", "rt_training")) {
+  values <- checks[[column]][match(models, checks$model)]
+  paste0(paste(sprintf("%.2f", values[1:2]), collapse = ", "), ", and ",
+         sprintf("%.2f", values[3]))
+}
+
+# oxytone and paroxytone stems after a matched and after a mismatched noun cue
+stress_noun_table <- function() {
+  expand_grid(model = names(ROI_LABELS), match = c("Match", "Mismatch")) |>
+    transmute(ROI = ROI_LABELS[model], `Noun cue` = LEVEL_LABELS[match],
+              `Oxytone stems (µV)` = map2_chr(model, match, \(m, x) stress_noun_mean(m, "oxytone", x)),
+              `Paroxytone stems (µV)` = map2_chr(model, match, \(m, x) stress_noun_mean(m, "paroxytone", x))) |>
+    kable(align = "llrr", caption = "Mean amplitude at verb F0, 136 to 280 ms")
+}
+
+# oxytone and paroxytone stems after each noun cue, all six conditions
+six_means_table <- function() {
+  cues <- list("Oxytone cue" = "c", "Paroxytone cue" = "a", "Both cues" = c("a", "c"))
+  expand_grid(model = names(ROI_LABELS), cue = names(cues)) |>
+    transmute(ROI = ROI_LABELS[model], `Noun cue` = cue,
+              `Oxytone stems (µV)` = map2_chr(model, cue, \(m, x) cue_mean(m, cues[[x]], "oxytone")),
+              `Paroxytone stems (µV)` = map2_chr(model, cue, \(m, x) cue_mean(m, cues[[x]], "paroxytone")),
+              `Both stress patterns (µV)` = map2_chr(model, cue, \(m, x) cue_mean(m, cues[[x]]))) |>
+    kable(align = "llrrr")
+}
+
+six_anova_table <- function() {
+  cue_anova |>
+    filter(effect %in% c("splice", "verb_stress", "splice:verb_stress")) |>
+    arrange(match(model, names(ROI_LABELS))) |>
+    mutate(ROI = ROI_LABELS[model]) |>
+    anova_rows_with("ROI") |>
+    kable(align = "llrrrr")
+}
+
+anova_rows_with <- function(rows, column) {
+  bind_cols(select(rows, all_of(column)), anova_rows(rows))
+}
+
+# each stress pattern at pre and at post
+phase_stress_table <- function() {
+  phase_by_stress |>
+    arrange(match(model, names(ROI_LABELS)), group, desc(verb_stress)) |>
+    transmute(ROI = ROI_LABELS[model], Group = group, Stems = LEVEL_LABELS[verb_stress],
+              `Pre (µV)`  = pmap_chr(list(model, group, verb_stress), \(m, g, s) stress_phase_mean(m, g, s, "pre")),
+              `Post (µV)` = pmap_chr(list(model, group, verb_stress), \(m, g, s) stress_phase_mean(m, g, s, "post")),
+              `Post minus pre (µV)` = number(estimate), `*p*` = plain_p(p)) |>
+    kable(align = "lllrrrr",
+          caption = "The *p* values were corrected for the false discovery rate over the four comparisons of each ROI.")
+}
+
+acoustic_table <- function() {
+  acoustics |>
+    filter(measure %in% names(ACOUSTIC_LABELS)) |>
+    arrange(match(measure, names(ACOUSTIC_LABELS))) |>
+    mutate(digits = if_else(str_detect(ACOUSTIC_LABELS[measure], "semitones"), 2, 1)) |>
+    transmute(Measure = ACOUSTIC_LABELS[measure],
+              `Paroxytone cue` = map2_chr(paroxytone, digits, number),
+              `Oxytone cue` = map2_chr(oxytone, digits, number),
+              Difference = map2_chr(difference, digits, number),
+              `*t*` = number(t), `*p*` = plain_p(p)) |>
+    kable(align = "lrrrrr",
+          caption = paste("The two versions of the", acoustic("noun_duration", "items", 0),
+                          "nouns, with paired *t* tests over the nouns."))
+}
+
+late_table <- function() {
+  late_followup |>
+    transmute(Group = group,
+              `Oxytone (µV)` = map_chr(group, \(g) late_mean(g, "oxytone", "amplitude")),
+              `Paroxytone (µV)` = map_chr(group, \(g) late_mean(g, "paroxytone", "amplitude")),
+              `Difference (µV)` = number(estimate), `*p*` = plain_p(p),
+              `Reaction time, oxytone (ms)` = map_chr(group, \(g) late_mean(g, "oxytone", "rt")),
+              `Reaction time, paroxytone (ms)` = map_chr(group, \(g) late_mean(g, "paroxytone", "rt"))) |>
+    kable(align = "lrrrrrr")
+}
+
+# the amplitude of each trial as a function of its reaction time
+late_model_table <- function() {
+  labels <- c("group_c" = "Group", "verb_stress_c" = "Verb Stress",
+              "log_rt" = "Reaction Time", ":" = " × ")
+  slopes <- transmute(late_rt_group, term = paste("Reaction Time in the", group, "group"),
+                      estimate, se, statistic = z, p)
+  late_rt_model |>
+    filter(term != "(Intercept)") |>
+    transmute(term = str_replace_all(term, labels), estimate, se, statistic = t, p) |>
+    bind_rows(slopes) |>
+    transmute(Effect = term, `β` = number(estimate), SE = sprintf("%.2f", se),
+              `95% CI` = interval(estimate - 1.96 * se, estimate + 1.96 * se),
+              `*t* or *z*` = number(statistic), `*p*` = plain_p(p)) |>
+    kable(align = "lrrrrr")
+}
+
+press_table <- function() {
+  press_followup |>
+    arrange(match(window, names(PRESS_WINDOWS)), group) |>
+    transmute(Window = PRESS_WINDOWS[window], Group = group,
+              `Oxytone (µV)` = map2_chr(window, group, \(w, g) press_mean(w, g, "oxytone")),
+              `Paroxytone (µV)` = map2_chr(window, group, \(w, g) press_mean(w, g, "paroxytone")),
+              `Difference (µV)` = number(estimate), `*p*` = plain_p(p)) |>
+    kable(align = "llrrrr")
+}
+
+press_anova_table <- function() {
+  press_anova |>
+    arrange(match(window, names(PRESS_WINDOWS))) |>
+    mutate(Window = PRESS_WINDOWS[window]) |>
+    anova_rows_with("Window") |>
+    kable(align = "llrrrr")
+}
+
+# every anova effect, with the permutation p value where one was computed
+anova_complete <- bind_rows(anova, mutate(cue_anova, model = paste0(model, "_six")),
+                            late_anova) |>
+  left_join(select(permutation, model, effect = anova_effect, p_permutation),
+            by = c("model", "effect")) |>
+  arrange(match(model, c("LAN_verb", "N400_verb", "P600_verb", "P600_verb_late", "PrAN_verb",
+                         "PrAN_verb_left", "PrAN_verb_six", "PrAN_verb_left_six",
+                         "PrAN_noun", "PrAN_noun_early", "PrAN_noun_early_left",
+                         "LAN_noun", "N400_noun", "P600_noun", "P600_noun_late",
+                         "PrAN_training", "late_training")))
 ```
 
 # Participants
@@ -335,40 +565,56 @@ noun_lan_range <- electrode_means |>
 
 # Analysis
 
-- Reaction times were calculated from suffix onset at pre and post and from stem offset in training. The audio output delay measured in each trial was subtracted.
-- Reaction times between 200 and 5000 ms after suffix onset were log-transformed and analysed with linear mixed-effects models. Correct and incorrect responses were both included in the reaction time models, and Accuracy was included as a variable.
+**Measures**
+
+- Reaction times were calculated from suffix onset at pre and post and from stem offset in training. The audio output delay measured in each trial was subtracted. Reaction times between 200 and 5000 ms were analysed.
 - One training stem was excluded from the training analysis because its sound file was cut too early.
-- Response accuracy was analysed with generalised linear mixed-effects models.
-- The models of the pre test (pre) and the post test (post) included Group, Phase, and Match as fixed effects, with Participant and Item as random effects. The training models included Group, Trial Number, and Verb Stress.
 - Mean ERP amplitudes were measured after the fundamental frequency (F0) event of the noun, the F0 event of the verb, and the suffix onset.
 - The PrAN to verb stress was measured at the centrofrontal electrodes (F3, FCz, FC1, and Cz) and at the left anterior electrodes (F7, F3, and FC5).
 - The PrAN to the noun cue was measured from 136 to 280 ms at the centrofrontal electrodes, and from 136 to 200 ms at the centrofrontal and the left anterior electrodes.
+- The P600 was measured from 400 to 700 ms and from 500 to 700 ms at the centroparietal electrodes (Cz, CP1, CP2, and Pz).
 - The duration, the fundamental frequency, and the intensity of each syllable of the noun were measured in the two versions of each noun with the Praat algorithms. The syllable boundaries are from the TextGrid of each sound.
 - In training, the mean amplitude from 600 to 800 ms after verb F0 was related to the reaction time of each trial with a linear mixed-effects model.
-- Cluster-based permutation tests of the same comparisons over all electrodes, in the time window of each component, are reported on the [Cluster tests](cluster_tests.html) page.
-- Every effect of the ANOVAs at pre and post was also tested with a permutation test on difference scores, with `r format(permutation_table$permutations[1], big.mark = ",")` permutations. A difference score is one value per participant and phase, for example the amplitude for mismatched suffixes minus the amplitude for matched suffixes. The ANOVA and the permutation test gave the same decision at *p* < .05 for `r sum(permutation_table$agree)` of `r nrow(permutation_table)` effects. Both *p* values are in the last table. The training ANOVA has four blocks and is not included.
-- Mean ERP amplitudes were analysed with mixed analyses of variance (ANOVAs) with Group as a between-participant factor and Phase, Verb Stress, and Match as within-participant factors. Pairwise comparisons were corrected for the false discovery rate (FDR).
+- In training, the EEG was also analysed around the button press. The time of the press in each trial was calculated from the reaction time. Epochs from 600 ms before to 200 ms after the press were extracted from the continuous EEG, with a baseline from 600 to 400 ms before the press. Epochs with a peak-to-peak amplitude over 200 µV were rejected, and `r format(sum(press_counts$artifact_free), big.mark = ",")` of `r format(sum(press_counts$epochs), big.mark = ",")` epochs were artifact-free. The excluded training stem and the trials without a response between 200 and 5000 ms after stem offset have no press time and were not included.
+
+**Statistical analysis**
+
+- Reaction times were log-transformed (base 10) and analysed with linear mixed-effects models, with *t* tests with Satterthwaite degrees of freedom. Response accuracy was analysed with logistic mixed-effects models, with Wald *z* tests. The table gives the variables of each model.
+- Group, Phase, Match, Accuracy, and Verb Stress were coded −0.5 and 0.5. Trial Number was scaled from 0 (first trial) to 1 (last trial), so the other effects of the training models are estimated at the first trial.
+- Mean ERP amplitudes were analysed with mixed analyses of variance (ANOVAs, Type III). Group was a between-participant variable, and Phase, Verb Stress, Match, and Noun Cue were within-participant variables. The Greenhouse-Geisser correction was applied to the four training blocks. The effect size is partial eta squared (η~p~^2^).
+- Pairwise comparisons were computed on the estimated means of each model and corrected for the false discovery rate (FDR).
+- Effects with *p* < .05 are reported as significant. The 95% confidence intervals (CIs) are not corrected for multiple comparisons.
+- The text gives the test statistic and the *p* value of each effect. The estimate (β), the standard error (*SE*), the 95% CI, and the effect size of every effect are in the tables at the end.
+- `r sum(checks$converged)` of the `r nrow(checks)` behavioural models converged, and `r sum(checks$singular)` had a singular fit. The residuals of the three reaction time models (verb cue, noun cue, training) had a skewness of `r check_range("residual_skewness")` and a kurtosis of `r check_range("residual_kurtosis")`. A normal distribution has a skewness of 0 and a kurtosis of 3.
+- Every ANOVA effect at pre and post was also tested with a permutation test on difference scores, with `r format(permutation_table$permutations[1], big.mark = ",")` permutations. A difference score is one value per participant and phase, for example the amplitude for mismatched suffixes minus the amplitude for matched suffixes. The two tests gave the same decision at *p* < .05 for `r sum(permutation_table$agree)` of `r nrow(permutation_table)` effects. Both *p* values are in the last table. The training ANOVA has four blocks and is not included.
+- Cluster-based permutation tests of the same comparisons over all electrodes are on the [Cluster tests](cluster_tests.html) page. The cluster tests use the 500 to 700 ms window for the P600 and the 136 to 200 ms window for the PrAN to the noun cue.
+- The analyses were run in R `r getRversion()` with lme4 `r packageVersion("lme4")`, lmerTest `r packageVersion("lmerTest")`, afex `r packageVersion("afex")`, and emmeans `r packageVersion("emmeans")`. The ERP amplitudes were exported with EEGLAB 2025.1.0 in MATLAB R2024a.
+
+```{r}
+model_table()
+```
 
 # Summary of significant results
 
 **Behavioural**
 
-- **Verb cue, reaction times.** L1 participants responded more slowly to mismatched than to matched suffixes at pre (*M* = `r prepost_mean("verb", "L1", "pre", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L1", "pre", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L1", "pre")`) and at post (*M* = `r prepost_mean("verb", "L1", "post", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L1", "post", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L1", "post")`). L2 participants did not (Group × Verb Match, `r fixed("rt_verb", "groupL2:matchMismatch")`).
-- **Verb cue, accuracy.** L2 participants were less accurate for mismatched than for matched suffixes at post (*M* = `r prepost_mean("verb", "L2", "post", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("verb", "L2", "post", "Match", "accuracy_mean")`%, `r comparison("accuracy_verb", "L2", "post")`) but not at pre. L1 participants were less accurate for mismatched suffixes at pre and at post (Group × Phase × Verb Match, `r fixed("accuracy_verb", "groupL2:phasepost:matchMismatch")`).
-- **Noun cue, accuracy.** Accuracy was lower for mismatched than for matched noun cues (*M* = `r match_mean("noun", "Mismatch", "accuracy_mean")`% vs. `r match_mean("noun", "Match", "accuracy_mean")`%; Noun Match, `r fixed("accuracy_noun", "matchMismatch")`).
-- **Change from pre to post.** Reaction times decreased more in the L2 group (from `r phase_mean("verb", "L2", "pre", "rt_mean")` ms to `r phase_mean("verb", "L2", "post", "rt_mean")` ms) than in the L1 group (from `r phase_mean("verb", "L1", "pre", "rt_mean")` ms to `r phase_mean("verb", "L1", "post", "rt_mean")` ms; Group × Phase, `r fixed("rt_verb", "groupL2:phasepost")`). Accuracy increased in the L2 group (from `r phase_mean("verb", "L2", "pre", "accuracy_mean")`% to `r phase_mean("verb", "L2", "post", "accuracy_mean")`%) and not in the L1 group (from `r phase_mean("verb", "L1", "pre", "accuracy_mean")`% to `r phase_mean("verb", "L1", "post", "accuracy_mean")`%; Group × Phase, `r fixed("accuracy_verb", "groupL2:phasepost")`).
-- **Training.** Accuracy increased across training in the L1 group (from `r training_mean("L1", 1, "accuracy_mean")`% in the first block to `r training_mean("L1", 4, "accuracy_mean")`% in the last block) and changed little in the L2 group (from `r training_mean("L2", 1, "accuracy_mean")`% to `r training_mean("L2", 4, "accuracy_mean")`%; Group × Trial Number, `r fixed("accuracy_training", "groupL2:trial_scaled")`). Reaction times decreased across training in both groups (Trial Number, `r fixed("rt_training", "trial_scaled")`).
+- **Verb cue, reaction times.** L1 participants responded more slowly to mismatched than to matched suffixes at pre and at post. L2 participants did not.
+- **Verb cue, accuracy.** L1 participants were less accurate for mismatched than for matched suffixes at pre and at post. L2 participants were less accurate for mismatched suffixes at post and not at pre.
+- **Noun cue, accuracy.** Accuracy was lower for mismatched than for matched noun cues.
+- **Change from pre to post.** Reaction times decreased more in the L2 group than in the L1 group. Accuracy increased in the L2 group and not in the L1 group.
+- **Training.** Accuracy increased across training in the L1 group and changed little in the L2 group. Reaction times decreased across training in both groups.
 
 **ERP**
 
-- **Verb violation at the suffix.** In the left anterior negativity (LAN) window, mismatched suffixes produced a more negative amplitude than matched suffixes in the L1 group at pre (`r difference("LAN_verb", "L1", "pre")`) and at post (`r difference("LAN_verb", "L1", "post")`) and not in the L2 group (Group × Verb Match, `r anova_result("LAN_verb", "group:verb_match")`).
-- **Pre-activation negativity (PrAN) at verb F0.** The change in the overall amplitude from pre to post differed between the groups (Group × Phase, `r anova_result("PrAN_verb", "group:phase")`). The amplitude was less negative at post than at pre in the L2 group (*M* = `r group_mean("PrAN_verb", "L2", "phase", "post")` µV vs. `r group_mean("PrAN_verb", "L2", "phase", "pre")` µV) and not in the L1 group (*M* = `r group_mean("PrAN_verb", "L1", "phase", "post")` µV vs. `r group_mean("PrAN_verb", "L1", "phase", "pre")` µV). Oxytone stems produced a more negative amplitude than paroxytone stems (*M* = `r level_mean("PrAN_verb", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_verb", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_verb", "verb_stress")`).
-- **PrAN at the left anterior electrodes (F7, F3, and FC5).** Oxytone stems produced a more negative amplitude than paroxytone stems in the L1 group at pre (`r difference("PrAN_verb_left", "L1", "pre")`) and in the L2 group at post (`r difference("PrAN_verb_left", "L2", "post")`), and not in the L1 group at post or in the L2 group at pre (Group × Phase × Verb Stress, `r anova_result("PrAN_verb_left", "group:phase:verb_stress")`).
-- **Noun cue from 136 to 200 ms.** At the left anterior electrodes, oxytone noun cues produced a more negative amplitude than paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early_left", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early_left", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early_left", "splice")`). The difference was not significant at the centrofrontal electrodes (Noun Cue, `r anova_result("PrAN_noun_early", "splice")`).
-- **PrAN at noun F0.** The overall amplitude was less negative at post than at pre (*M* = `r level_mean("PrAN_noun", "phase", "post")` µV vs. `r level_mean("PrAN_noun", "phase", "pre")` µV; Phase, `r anova_result("PrAN_noun", "phase")`).
-- **Present and past suffixes.** Past suffixes produced a more positive amplitude than present suffixes in the N400 window (Verb Stress × Verb Match, `r anova_result("N400_verb", "verb_stress:verb_match")`) and in the P600 window (`r anova_result("P600_verb", "verb_stress:verb_match")`).
-- The noun cue from 136 to 280 ms and the noun violation produced no significant effects. During training, the PrAN did not change across the blocks and did not differ between oxytone and paroxytone stems.
-- All effects at *p* < .05 are listed in the tables at the end.
+- **Verb violation at the suffix.** In the left anterior negativity (LAN) window, mismatched suffixes produced a more negative amplitude than matched suffixes in the L1 group at pre and at post, and not in the L2 group.
+- **Pre-activation negativity (PrAN) at verb F0.** Oxytone stems produced a more negative amplitude than paroxytone stems. The overall amplitude was less negative at post than at pre in the L2 group and not in the L1 group.
+- **PrAN at the left anterior electrodes (F7, F3, and FC5).** Oxytone stems produced a more negative amplitude than paroxytone stems in the L1 group at pre and in the L2 group at post, and not in the L1 group at post or in the L2 group at pre.
+- **Noun cue from 136 to 200 ms.** At the left anterior electrodes, oxytone noun cues produced a more negative amplitude than paroxytone noun cues. The difference was not significant at the centrofrontal electrodes.
+- **PrAN at noun F0.** The overall amplitude was less negative at post than at pre.
+- **P600 from 500 to 700 ms.** Mismatched suffixes produced a more positive amplitude than matched suffixes. The difference was not significant from 400 to 700 ms, and it was not significant in any group at pre or at post in either window.
+- **Present and past suffixes.** Past suffixes produced a more positive amplitude than present suffixes in the N400 window and in the P600 window.
+- The noun cue from 136 to 280 ms and the noun violation produced no significant effects. During training, the PrAN did not change across the blocks and did not differ between oxytone and paroxytone stems, and the amplitude before the button press did not differ between oxytone and paroxytone stems.
+- The statistics are in the section of each result. Every effect of every model is in the tables at the end.
 
 # Behavioural results
 
@@ -380,18 +626,18 @@ figure("behavioral_rt.png")
 
 **Verb cue**
 
-- The effect of Verb Match on reaction times differed between the groups (Group × Verb Match, `r fixed("rt_verb", "groupL2:matchMismatch")`).
-- L1 participants responded more slowly to mismatched than to matched suffixes at pre (*M* = `r prepost_mean("verb", "L1", "pre", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L1", "pre", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L1", "pre")`) and at post (*M* = `r prepost_mean("verb", "L1", "post", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L1", "post", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L1", "post")`).
-- L2 participants responded equally fast to mismatched and matched suffixes at pre (*M* = `r prepost_mean("verb", "L2", "pre", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L2", "pre", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L2", "pre")`) and at post (*M* = `r prepost_mean("verb", "L2", "post", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("verb", "L2", "post", "Match", "rt_mean")` ms, `r comparison("rt_verb", "L2", "post")`).
-- L2 participants responded more slowly than L1 participants (*M* = `r phase_mean("verb", "L2", "pre", "rt_mean")` ms vs. `r phase_mean("verb", "L1", "pre", "rt_mean")` ms at pre; Group, `r fixed("rt_verb", "groupL2")`).
-- Reaction times decreased from pre to post (Phase, `r fixed("rt_verb", "phasepost")`). The decrease was larger in the L2 group (from `r phase_mean("verb", "L2", "pre", "rt_mean")` ms to `r phase_mean("verb", "L2", "post", "rt_mean")` ms) than in the L1 group (from `r phase_mean("verb", "L1", "pre", "rt_mean")` ms to `r phase_mean("verb", "L1", "post", "rt_mean")` ms; Group × Phase, `r fixed("rt_verb", "groupL2:phasepost")`).
-- Incorrect responses were `r percent_longer("rt_verb", "accuracyincorrect")`% slower than correct responses (Accuracy, `r fixed("rt_verb", "accuracyincorrect")`), and this difference was larger in the L2 group than in the L1 group (Group × Accuracy, `r fixed("rt_verb", "groupL2:accuracyincorrect")`).
+- L1 participants responded more slowly to mismatched than to matched suffixes at pre and at post, and L2 participants did not (Group × Verb Match, `r fixed("rt_verb", "groupL2:matchMismatch")`).
+- L2 participants responded more slowly than L1 participants (Group, `r fixed("rt_verb", "groupL2")`).
+- Reaction times decreased from pre to post (Phase, `r fixed("rt_verb", "phasepost")`), and the decrease was larger in the L2 group (Group × Phase, `r fixed("rt_verb", "groupL2:phasepost")`).
+- Incorrect responses were `r percent_longer("rt_verb", "accuracyincorrect")`% slower than correct responses (Accuracy, `r fixed("rt_verb", "accuracyincorrect")`), and this difference was larger in the L2 group (Group × Accuracy, `r fixed("rt_verb", "groupL2:accuracyincorrect")`).
 
 **Noun cue**
 
-- Reaction times did not differ between mismatched and matched noun cues (Noun Match, `r fixed("rt_noun", "matchMismatch")`), and the effect of Noun Match did not differ between the groups (Group × Noun Match, `r fixed("rt_noun", "groupL2:matchMismatch")`).
-- L1 participants responded equally fast to mismatched and matched noun cues at pre (*M* = `r prepost_mean("noun", "L1", "pre", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("noun", "L1", "pre", "Match", "rt_mean")` ms, `r comparison("rt_noun", "L1", "pre")`) and at post (*M* = `r prepost_mean("noun", "L1", "post", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("noun", "L1", "post", "Match", "rt_mean")` ms, `r comparison("rt_noun", "L1", "post")`).
-- L2 participants responded equally fast to mismatched and matched noun cues at pre (*M* = `r prepost_mean("noun", "L2", "pre", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("noun", "L2", "pre", "Match", "rt_mean")` ms, `r comparison("rt_noun", "L2", "pre")`) and at post (*M* = `r prepost_mean("noun", "L2", "post", "Mismatch", "rt_mean")` ms vs. `r prepost_mean("noun", "L2", "post", "Match", "rt_mean")` ms, `r comparison("rt_noun", "L2", "post")`).
+- Reaction times did not differ between mismatched and matched noun cues (Noun Match, `r fixed("rt_noun", "matchMismatch")`) in either group (Group × Noun Match, `r fixed("rt_noun", "groupL2:matchMismatch")`).
+
+```{r}
+behaviour_table("rt")
+```
 
 ## Response accuracy at pre and post
 
@@ -401,18 +647,17 @@ figure("behavioral_accuracy.png")
 
 **Verb cue**
 
-- The effect of Verb Match on accuracy changed from pre to post in the L2 group and not in the L1 group (Group × Phase × Verb Match, `r fixed("accuracy_verb", "groupL2:phasepost:matchMismatch")`).
-- L2 participants were equally accurate for mismatched and matched suffixes at pre (*M* = `r prepost_mean("verb", "L2", "pre", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("verb", "L2", "pre", "Match", "accuracy_mean")`%, `r comparison("accuracy_verb", "L2", "pre")`) and less accurate for mismatched than for matched suffixes at post (*M* = `r prepost_mean("verb", "L2", "post", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("verb", "L2", "post", "Match", "accuracy_mean")`%, `r comparison("accuracy_verb", "L2", "post")`).
-- L1 participants were less accurate for mismatched than for matched suffixes at pre (*M* = `r prepost_mean("verb", "L1", "pre", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("verb", "L1", "pre", "Match", "accuracy_mean")`%, `r comparison("accuracy_verb", "L1", "pre")`) and at post (*M* = `r prepost_mean("verb", "L1", "post", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("verb", "L1", "post", "Match", "accuracy_mean")`%, `r comparison("accuracy_verb", "L1", "post")`).
-- L2 participants were less accurate than L1 participants (*M* = `r phase_mean("verb", "L2", "pre", "accuracy_mean")`% vs. `r phase_mean("verb", "L1", "pre", "accuracy_mean")`% at pre; Group, `r fixed("accuracy_verb", "groupL2")`).
-- Accuracy increased from pre to post in the L2 group (from `r phase_mean("verb", "L2", "pre", "accuracy_mean")`% to `r phase_mean("verb", "L2", "post", "accuracy_mean")`%) and not in the L1 group (from `r phase_mean("verb", "L1", "pre", "accuracy_mean")`% to `r phase_mean("verb", "L1", "post", "accuracy_mean")`%; Group × Phase, `r fixed("accuracy_verb", "groupL2:phasepost")`).
+- L1 participants were less accurate for mismatched than for matched suffixes at pre and at post. L2 participants were less accurate for mismatched suffixes at post and not at pre (Group × Phase × Verb Match, `r fixed("accuracy_verb", "groupL2:phasepost:matchMismatch")`).
+- L2 participants were less accurate than L1 participants (Group, `r fixed("accuracy_verb", "groupL2")`).
+- Accuracy increased from pre to post in the L2 group and not in the L1 group (Group × Phase, `r fixed("accuracy_verb", "groupL2:phasepost")`).
 
 **Noun cue**
 
-- Accuracy was lower for mismatched than for matched noun cues (*M* = `r match_mean("noun", "Mismatch", "accuracy_mean")`% vs. `r match_mean("noun", "Match", "accuracy_mean")`%; Noun Match, `r fixed("accuracy_noun", "matchMismatch")`).
-- The effect of Noun Match did not differ between the groups (Group × Noun Match, `r fixed("accuracy_noun", "groupL2:matchMismatch")`) or between the groups across phases (Group × Phase × Noun Match, `r fixed("accuracy_noun", "groupL2:phasepost:matchMismatch")`).
-- In the L1 group, accuracy for mismatched and matched noun cues did not differ significantly at pre (*M* = `r prepost_mean("noun", "L1", "pre", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("noun", "L1", "pre", "Match", "accuracy_mean")`%, `r comparison("accuracy_noun", "L1", "pre")`) or at post (*M* = `r prepost_mean("noun", "L1", "post", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("noun", "L1", "post", "Match", "accuracy_mean")`%, `r comparison("accuracy_noun", "L1", "post")`).
-- In the L2 group, accuracy for mismatched and matched noun cues did not differ significantly at pre (*M* = `r prepost_mean("noun", "L2", "pre", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("noun", "L2", "pre", "Match", "accuracy_mean")`%, `r comparison("accuracy_noun", "L2", "pre")`) or at post (*M* = `r prepost_mean("noun", "L2", "post", "Mismatch", "accuracy_mean")`% vs. `r prepost_mean("noun", "L2", "post", "Match", "accuracy_mean")`%, `r comparison("accuracy_noun", "L2", "post")`).
+- Accuracy was lower for mismatched than for matched noun cues (*M* = `r match_mean("noun", "Mismatch", "accuracy_mean")`% vs. `r match_mean("noun", "Match", "accuracy_mean")`%; Noun Match, `r fixed("accuracy_noun", "matchMismatch")`). The difference did not vary between the groups (Group × Noun Match, `r fixed("accuracy_noun", "groupL2:matchMismatch")`) or between the groups across phases (Group × Phase × Noun Match, `r fixed("accuracy_noun", "groupL2:phasepost:matchMismatch")`), and no comparison in the table was significant.
+
+```{r}
+behaviour_table("accuracy")
+```
 
 ## Training
 
@@ -421,21 +666,26 @@ figure("behavioral_training_accuracy.png")
 figure("behavioral_training_rt.png")
 ```
 
-- Accuracy increased across training in the L1 group (from `r training_mean("L1", 1, "accuracy_mean")`% in the first block to `r training_mean("L1", 4, "accuracy_mean")`% in the last block) and changed little in the L2 group (from `r training_mean("L2", 1, "accuracy_mean")`% to `r training_mean("L2", 4, "accuracy_mean")`%; Trial Number, `r fixed("accuracy_training", "trial_scaled")`; Group × Trial Number, `r fixed("accuracy_training", "groupL2:trial_scaled")`).
-- Reaction times decreased across training in the L1 group (from `r training_mean("L1", 1, "rt_mean")` ms in the first block to `r training_mean("L1", 4, "rt_mean")` ms in the last block) and in the L2 group (from `r training_mean("L2", 1, "rt_mean")` ms to `r training_mean("L2", 4, "rt_mean")` ms; Trial Number, `r fixed("rt_training", "trial_scaled")`). The decrease did not differ between the groups (Group × Trial Number, `r fixed("rt_training", "groupL2:trial_scaled")`).
-- L1 participants were more accurate for oxytone than for paroxytone stems (*M* = `r stress_mean("L1", "oxytone", "accuracy_mean")`% vs. `r stress_mean("L1", "paroxytone", "accuracy_mean")`%), and L2 participants were similarly accurate for both (*M* = `r stress_mean("L2", "oxytone", "accuracy_mean")`% vs. `r stress_mean("L2", "paroxytone", "accuracy_mean")`%; Verb Stress, `r fixed("accuracy_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("accuracy_training", "groupL2:verb_stressoxytone")`).
-- L1 participants responded faster to oxytone than to paroxytone stems (*M* = `r stress_mean("L1", "oxytone", "rt_mean")` ms vs. `r stress_mean("L1", "paroxytone", "rt_mean")` ms), and L2 participants responded similarly fast to both (*M* = `r stress_mean("L2", "oxytone", "rt_mean")` ms vs. `r stress_mean("L2", "paroxytone", "rt_mean")` ms; Verb Stress, `r fixed("rt_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("rt_training", "groupL2:verb_stressoxytone")`).
+- Accuracy increased across training in the L1 group and changed little in the L2 group (Trial Number, `r fixed("accuracy_training", "trial_scaled")`; Group × Trial Number, `r fixed("accuracy_training", "groupL2:trial_scaled")`).
+- Reaction times decreased across training (Trial Number, `r fixed("rt_training", "trial_scaled")`), and the decrease did not differ between the groups (Group × Trial Number, `r fixed("rt_training", "groupL2:trial_scaled")`).
+- L1 participants were more accurate for oxytone than for paroxytone stems, and L2 participants were similarly accurate for both (Verb Stress, `r fixed("accuracy_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("accuracy_training", "groupL2:verb_stressoxytone")`).
+- L1 participants responded faster to oxytone than to paroxytone stems, and L2 participants responded similarly fast to both (Verb Stress, `r fixed("rt_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("rt_training", "groupL2:verb_stressoxytone")`).
+
+```{r}
+training_table()
+```
 
 # ERP results
 
-## Figures and electrodes
+## Figures, tables, and electrodes
 
 - The statistics were computed on the mean amplitude of all electrodes in the region of interest (ROI).
 - For the PrAN, two effects were tested. The first effect is a change in the overall negativity from pre to post (Phase) or across the training blocks (Block). The second effect is a difference between oxytone and paroxytone (Verb Stress or Noun Cue).
+- Each table gives the mean amplitude of the two conditions, their difference, the 95% CI of the difference (not corrected), and the FDR-corrected *p* value. *p* values below .05 are in bold.
 - Each figure has one row for each group at pre and at post. Each row has the waveform, on the same y axis in every row and with negative plotted up, and the topography for that row beside it.
 - The waveforms in the figures were low-pass filtered at 15 Hz for display only. The statistics were computed on the data filtered at 30 Hz.
 - The topographies show the difference between the two conditions in the analysis window. The ROI electrodes are drawn as large dots.
-- The waveform is shown at one ROI electrode. The electrode shown is the ROI electrode with the largest mean difference between the two conditions in the analysis window, averaged over the groups and phases.
+- The waveform is shown at the ROI electrode with the largest mean difference between the two conditions in the analysis window, averaged over the groups and phases.
 - For the LAN of the noun violation, the mean difference was no larger than `r noun_lan_range` µV at any ROI electrode. F7 is shown.
 - The training figure shows F3, as for the PrAN to verb stress at pre and post. It shows the first and the last training block and the two stress patterns for each group, with the topographies of block 4 minus block 1 and of oxytone minus paroxytone.
 
@@ -456,9 +706,12 @@ COMPONENTS |>
 figure("erp_matlab_LAN_verb_F3.png")
 ```
 
-- Mismatched suffixes produced a more negative amplitude than matched suffixes (*M* = `r level_mean("LAN_verb", "verb_match", "Mismatch")` µV vs. `r level_mean("LAN_verb", "verb_match", "Match")` µV; Verb Match, `r anova_result("LAN_verb", "verb_match")`), and this difference was present in the L1 group and absent in the L2 group (Group × Verb Match, `r anova_result("LAN_verb", "group:verb_match")`).
-- In the L1 group, the amplitude was more negative for mismatched than for matched suffixes at pre (`r difference("LAN_verb", "L1", "pre")`) and at post (`r difference("LAN_verb", "L1", "post")`).
-- In the L2 group, the amplitude did not differ between mismatched and matched suffixes at pre (`r difference("LAN_verb", "L2", "pre")`) or at post (`r difference("LAN_verb", "L2", "post")`).
+- Mismatched suffixes produced a more negative amplitude than matched suffixes (*M* = `r level_mean("LAN_verb", "verb_match", "Mismatch")` µV vs. `r level_mean("LAN_verb", "verb_match", "Match")` µV; Verb Match, `r anova_result("LAN_verb", "verb_match")`) in the L1 group and not in the L2 group (Group × Verb Match, `r anova_result("LAN_verb", "group:verb_match")`).
+- The difference did not change from pre to post (`r smallest_p("LAN_verb", c("phase:verb_match", "group:phase:verb_match"))`).
+
+```{r}
+comparison_table("LAN_verb")
+```
 
 **N400, 300 to 500 ms, ROI Cz, CP1, CP2, and Pz**
 
@@ -466,9 +719,12 @@ figure("erp_matlab_LAN_verb_F3.png")
 figure("erp_matlab_N400_verb_Pz.png")
 ```
 
-- The amplitude did not differ between mismatched and matched suffixes (Verb Match, `r anova_result("N400_verb", "verb_match")`), and the difference did not vary between the groups (Group × Verb Match, `r anova_result("N400_verb", "group:verb_match")`) or between the groups across phases (Group × Phase × Verb Match, `r anova_result("N400_verb", "group:phase:verb_match")`).
-- The difference between mismatched and matched suffixes was not significant for L1 at pre (`r difference("N400_verb", "L1", "pre")`), L1 at post (`r difference("N400_verb", "L1", "post")`), L2 at pre (`r difference("N400_verb", "L2", "pre")`), or L2 at post (`r difference("N400_verb", "L2", "post")`).
+- The amplitude did not differ between mismatched and matched suffixes (*M* = `r level_mean("N400_verb", "verb_match", "Mismatch")` µV vs. `r level_mean("N400_verb", "verb_match", "Match")` µV; Verb Match, `r anova_result("N400_verb", "verb_match")`), and the difference did not vary with Group or Phase (`r smallest_p("N400_verb", with_group_and_phase("verb_match"))`).
 - Past suffixes produced a more positive amplitude than present suffixes (*M* = `r suffix_mean("N400_verb", "past")` µV vs. `r suffix_mean("N400_verb", "present")` µV; Verb Stress × Verb Match, `r anova_result("N400_verb", "verb_stress:verb_match")`). In this design the Verb Stress × Verb Match interaction is the comparison of past and present suffixes.
+
+```{r}
+comparison_table("N400_verb")
+```
 
 **P600, 400 to 700 ms, ROI Cz, CP1, CP2, and Pz**
 
@@ -476,9 +732,26 @@ figure("erp_matlab_N400_verb_Pz.png")
 figure("erp_matlab_P600_verb_Pz.png")
 ```
 
-- The amplitude did not differ significantly between mismatched and matched suffixes (*M* = `r level_mean("P600_verb", "verb_match", "Mismatch")` µV vs. `r level_mean("P600_verb", "verb_match", "Match")` µV; Verb Match, `r anova_result("P600_verb", "verb_match")`), and the difference did not vary between the groups (Group × Verb Match, `r anova_result("P600_verb", "group:verb_match")`) or between the groups across phases (Group × Phase × Verb Match, `r anova_result("P600_verb", "group:phase:verb_match")`).
-- The difference between mismatched and matched suffixes was not significant for L1 at pre (`r difference("P600_verb", "L1", "pre")`), L1 at post (`r difference("P600_verb", "L1", "post")`), L2 at pre (`r difference("P600_verb", "L2", "pre")`), or L2 at post (`r difference("P600_verb", "L2", "post")`).
+- The amplitude did not differ significantly between mismatched and matched suffixes (*M* = `r level_mean("P600_verb", "verb_match", "Mismatch")` µV vs. `r level_mean("P600_verb", "verb_match", "Match")` µV; Verb Match, `r anova_result("P600_verb", "verb_match")`), and the difference did not vary with Group or Phase (`r smallest_p("P600_verb", with_group_and_phase("verb_match"))`).
 - Past suffixes produced a more positive amplitude than present suffixes (*M* = `r suffix_mean("P600_verb", "past")` µV vs. `r suffix_mean("P600_verb", "present")` µV; Verb Stress × Verb Match, `r anova_result("P600_verb", "verb_stress:verb_match")`).
+
+```{r}
+comparison_table("P600_verb")
+```
+
+**P600, 500 to 700 ms, ROI Cz, CP1, CP2, and Pz**
+
+```{r}
+figure("erp_matlab_P600_verb_late_Pz.png")
+```
+
+- Mismatched suffixes produced a more positive amplitude than matched suffixes (*M* = `r level_mean("P600_verb_late", "verb_match", "Mismatch")` µV vs. `r level_mean("P600_verb_late", "verb_match", "Match")` µV; Verb Match, `r anova_result("P600_verb_late", "verb_match")`), and the difference did not vary with Group or Phase (`r smallest_p("P600_verb_late", with_group_and_phase("verb_match"))`).
+- The difference was positive in each group at pre and at post, and it was not significant in any of them after FDR correction.
+- Past suffixes produced a more positive amplitude than present suffixes (*M* = `r suffix_mean("P600_verb_late", "past")` µV vs. `r suffix_mean("P600_verb_late", "present")` µV; Verb Stress × Verb Match, `r anova_result("P600_verb_late", "verb_stress:verb_match")`).
+
+```{r}
+comparison_table("P600_verb_late")
+```
 
 ## Verb stress at verb F0
 
@@ -488,12 +761,13 @@ figure("erp_matlab_P600_verb_Pz.png")
 figure("erp_matlab_PrAN_verb_F3.png")
 ```
 
-- The overall amplitude did not change from pre to post (Phase, `r anova_result("PrAN_verb", "phase")`), and the change differed between the groups (Group × Phase, `r anova_result("PrAN_verb", "group:phase")`).
-- In the L2 group, the amplitude was less negative at post than at pre (*M* = `r group_mean("PrAN_verb", "L2", "phase", "post")` µV vs. `r group_mean("PrAN_verb", "L2", "phase", "pre")` µV). In the L1 group, the amplitude was `r group_mean("PrAN_verb", "L1", "phase", "post")` µV at post and `r group_mean("PrAN_verb", "L1", "phase", "pre")` µV at pre.
-- Oxytone stems produced a more negative amplitude than paroxytone stems (*M* = `r level_mean("PrAN_verb", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_verb", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_verb", "verb_stress")`).
-- The difference between oxytone and paroxytone stems did not vary between the groups (Group × Verb Stress, `r anova_result("PrAN_verb", "group:verb_stress")`) or between the groups across phases (Group × Phase × Verb Stress, `r anova_result("PrAN_verb", "group:phase:verb_stress")`).
-- The difference between oxytone and paroxytone stems was not significant for L1 at pre (`r difference("PrAN_verb", "L1", "pre")`), L1 at post (`r difference("PrAN_verb", "L1", "post")`), L2 at pre (`r difference("PrAN_verb", "L2", "pre")`), or L2 at post (`r difference("PrAN_verb", "L2", "post")`).
+- Oxytone stems produced a more negative amplitude than paroxytone stems (*M* = `r level_mean("PrAN_verb", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_verb", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_verb", "verb_stress")`), and the difference did not vary with Group or Phase (`r smallest_p("PrAN_verb", with_group_and_phase("verb_stress"))`).
+- The overall amplitude was less negative at post than at pre in the L2 group (*M* = `r group_mean("PrAN_verb", "L2", "phase", "post")` µV vs. `r group_mean("PrAN_verb", "L2", "phase", "pre")` µV) and not in the L1 group (*M* = `r group_mean("PrAN_verb", "L1", "phase", "post")` µV vs. `r group_mean("PrAN_verb", "L1", "phase", "pre")` µV; Group × Phase, `r anova_result("PrAN_verb", "group:phase")`; Phase, `r anova_result("PrAN_verb", "phase")`).
 - Verbs that followed an oxytone noun cue produced a more negative amplitude than verbs that followed a paroxytone noun cue (*M* = `r noun_cue_mean("PrAN_verb", "oxytone")` µV vs. `r noun_cue_mean("PrAN_verb", "paroxytone")` µV; Verb Stress × Noun Match, `r anova_result("PrAN_verb", "verb_stress:noun_match")`). In this design the Verb Stress × Noun Match interaction is the comparison of the two noun cues.
+
+```{r}
+comparison_table("PrAN_verb")
+```
 
 **PrAN at the left anterior electrodes, 136 to 280 ms, ROI F7, F3, and FC5**
 
@@ -502,18 +776,23 @@ figure("erp_matlab_PrAN_verb_left_FC5.png")
 ```
 
 - Oxytone stems produced a more negative amplitude than paroxytone stems (*M* = `r level_mean("PrAN_verb_left", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_verb_left", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_verb_left", "verb_stress")`).
-- The difference between oxytone and paroxytone stems changed from pre to post in opposite directions in the two groups (Group × Phase × Verb Stress, `r anova_result("PrAN_verb_left", "group:phase:verb_stress")`).
-- In the L1 group, the amplitude was more negative for oxytone than for paroxytone stems at pre (`r difference("PrAN_verb_left", "L1", "pre")`) and did not differ at post (`r difference("PrAN_verb_left", "L1", "post")`).
-- In the L2 group, the amplitude did not differ between oxytone and paroxytone stems at pre (`r difference("PrAN_verb_left", "L2", "pre")`) and was more negative for oxytone than for paroxytone stems at post (`r difference("PrAN_verb_left", "L2", "post")`).
-- The overall amplitude changed from pre to post in opposite directions in the two groups (Group × Phase, `r anova_result("PrAN_verb_left", "group:phase")`). The amplitude was more negative at post than at pre in the L1 group (*M* = `r group_mean("PrAN_verb_left", "L1", "phase", "post")` µV vs. `r group_mean("PrAN_verb_left", "L1", "phase", "pre")` µV) and less negative at post than at pre in the L2 group (*M* = `r group_mean("PrAN_verb_left", "L2", "phase", "post")` µV vs. `r group_mean("PrAN_verb_left", "L2", "phase", "pre")` µV).
+- The difference changed from pre to post in opposite directions in the two groups (Group × Phase × Verb Stress, `r anova_result("PrAN_verb_left", "group:phase:verb_stress")`). It was significant in the L1 group at pre and in the L2 group at post.
+- The overall amplitude also changed in opposite directions (Group × Phase, `r anova_result("PrAN_verb_left", "group:phase")`). It was more negative at post than at pre in the L1 group (*M* = `r group_mean("PrAN_verb_left", "L1", "phase", "post")` µV vs. `r group_mean("PrAN_verb_left", "L1", "phase", "pre")` µV) and less negative at post than at pre in the L2 group (*M* = `r group_mean("PrAN_verb_left", "L2", "phase", "post")` µV vs. `r group_mean("PrAN_verb_left", "L2", "phase", "pre")` µV).
+
+```{r}
+comparison_table("PrAN_verb_left")
+```
 
 **PrAN after a matched and after a mismatched noun cue**
 
 - The difference between oxytone and paroxytone stems was computed separately for the sentences in which the noun cue matched the verb stem and for the sentences in which the noun cue mismatched the verb stem.
-- In the centrofrontal ROI, oxytone stems were more negative than paroxytone stems after a matched noun cue (*M* = `r stress_noun_mean("PrAN_verb", "oxytone", "Match")` µV vs. `r stress_noun_mean("PrAN_verb", "paroxytone", "Match")` µV) and not after a mismatched noun cue (*M* = `r stress_noun_mean("PrAN_verb", "oxytone", "Mismatch")` µV vs. `r stress_noun_mean("PrAN_verb", "paroxytone", "Mismatch")` µV; Verb Stress × Noun Match, `r anova_result("PrAN_verb", "verb_stress:noun_match")`).
-- In the left anterior ROI, the difference between oxytone and paroxytone stems was also larger after a matched noun cue than after a mismatched noun cue (matched noun cue, *M* = `r stress_noun_mean("PrAN_verb_left", "oxytone", "Match")` µV vs. `r stress_noun_mean("PrAN_verb_left", "paroxytone", "Match")` µV; mismatched noun cue, *M* = `r stress_noun_mean("PrAN_verb_left", "oxytone", "Mismatch")` µV vs. `r stress_noun_mean("PrAN_verb_left", "paroxytone", "Mismatch")` µV), and the interaction was not significant (`r anova_result("PrAN_verb_left", "verb_stress:noun_match")`).
-- After a matched noun cue, the difference was most negative for L1 at pre and for L2 at post in both ROIs. No comparison in the table was significant after FDR correction for the eight comparisons of each ROI.
+- Oxytone stems were more negative than paroxytone stems after a matched noun cue and not after a mismatched noun cue. The interaction was significant in the centrofrontal ROI (Verb Stress × Noun Match, `r anova_result("PrAN_verb", "verb_stress:noun_match")`) and not in the left anterior ROI (`r anova_result("PrAN_verb_left", "verb_stress:noun_match")`).
+- After a matched noun cue, the difference was most negative for L1 at pre and for L2 at post in both ROIs. No comparison in the second table was significant after FDR correction for the eight comparisons of each ROI.
 - The Verb Stress × Noun Match interaction is the same test as the comparison of the two noun cues, so this design does not separate a PrAN that depends on agreement between the noun cue and the verb stem from two effects that add together.
+
+```{r}
+stress_noun_table()
+```
 
 ```{r}
 stress_by_noun |>
@@ -532,6 +811,18 @@ stress_by_noun |>
 **Noun cue and verb stress at verb F0, with all six conditions, 136 to 280 ms**
 
 - All six conditions were analysed with Noun Cue (paroxytone cue in conditions 1, 2, and 3; oxytone cue in conditions 4, 5, and 6) and Verb Stress (paroxytone stems in conditions 1, 3, and 4; oxytone stems in conditions 2, 5, and 6). The conditions with a mismatched suffix were included, because the suffix follows verb F0.
+- **Noun cue.** Verbs after an oxytone noun cue were more negative than verbs after a paroxytone noun cue in the centrofrontal ROI and not in the left anterior ROI.
+- **Verb stress.** Oxytone stems were more negative than paroxytone stems in both ROIs.
+- **Verb stress after each noun cue.** The difference between oxytone and paroxytone stems did not depend on the noun cue in either ROI. No comparison in the last table was significant after FDR correction for the eight comparisons of each ROI.
+- The noun cue and verb stress therefore had separate effects on the amplitude at verb F0. In the four conditions with a matched suffix, a matched noun cue adds the effect of the noun cue to the effect of verb stress, and a mismatched noun cue subtracts it.
+
+```{r}
+six_means_table()
+```
+
+```{r}
+six_anova_table()
+```
 
 *Noun cue*
 
@@ -540,18 +831,12 @@ figure("erp_matlab_NounCue_verb_F3.png")
 figure("erp_matlab_NounCue_verb_left_FC5.png")
 ```
 
-- In the centrofrontal ROI, verbs after an oxytone noun cue were more negative than verbs after a paroxytone noun cue (*M* = `r cue_mean("PrAN_verb", cue = "c")` µV vs. `r cue_mean("PrAN_verb", cue = "a")` µV; Noun Cue, `r cue_result("PrAN_verb", "splice")`).
-- In the left anterior ROI, the effect of the noun cue was not significant (*M* = `r cue_mean("PrAN_verb_left", cue = "c")` µV vs. `r cue_mean("PrAN_verb_left", cue = "a")` µV; Noun Cue, `r cue_result("PrAN_verb_left", "splice")`).
-
 *Verb stress*
 
 ```{r}
 figure("erp_matlab_PrAN_verb_six_F3.png")
 figure("erp_matlab_PrAN_verb_six_left_FC5.png")
 ```
-
-- In the centrofrontal ROI, oxytone stems were more negative than paroxytone stems (*M* = `r cue_mean("PrAN_verb", stress = "oxytone")` µV vs. `r cue_mean("PrAN_verb", stress = "paroxytone")` µV; Verb Stress, `r cue_result("PrAN_verb", "verb_stress")`).
-- In the left anterior ROI, oxytone stems were more negative than paroxytone stems (*M* = `r cue_mean("PrAN_verb_left", stress = "oxytone")` µV vs. `r cue_mean("PrAN_verb_left", stress = "paroxytone")` µV; Verb Stress, `r cue_result("PrAN_verb_left", "verb_stress")`).
 
 *Verb stress after each noun cue*
 
@@ -561,10 +846,6 @@ figure("erp_matlab_stress_by_noun_cue_FC5.png")
 ```
 
 - The figures show paroxytone and oxytone stems after a paroxytone noun cue (left panels) and after an oxytone noun cue (right panels), at F3 and at FC5.
-- In the centrofrontal ROI, the difference between oxytone and paroxytone stems did not depend on the noun cue (after an oxytone noun cue, *M* = `r cue_mean("PrAN_verb", "c", "oxytone")` µV vs. `r cue_mean("PrAN_verb", "c", "paroxytone")` µV; after a paroxytone noun cue, *M* = `r cue_mean("PrAN_verb", "a", "oxytone")` µV vs. `r cue_mean("PrAN_verb", "a", "paroxytone")` µV; Noun Cue × Verb Stress, `r cue_result("PrAN_verb", "splice:verb_stress")`).
-- In the left anterior ROI, the difference between oxytone and paroxytone stems did not depend on the noun cue (Noun Cue × Verb Stress, `r cue_result("PrAN_verb_left", "splice:verb_stress")`).
-- No comparison in the table was significant after FDR correction for the eight comparisons of each ROI.
-- The noun cue and verb stress therefore had separate effects on the amplitude at verb F0. In the four conditions with a matched suffix, a matched noun cue adds the effect of the noun cue to the effect of verb stress, and a mismatched noun cue subtracts it.
 
 ```{r}
 stress_by_cue |>
@@ -588,10 +869,12 @@ figure("erp_matlab_stress_pre_post_FC5.png")
 ```
 
 - The figure shows paroxytone and oxytone stems separately, with pre and post in the same panel, at FC5. The four conditions with a matched suffix are included.
-- In the L2 group, the amplitude for paroxytone stems was less negative at post than at pre in the left anterior ROI (*M* = `r stress_phase_mean("PrAN_verb_left", "L2", "paroxytone", "post")` µV vs. `r stress_phase_mean("PrAN_verb_left", "L2", "paroxytone", "pre")` µV; post minus pre, `r phase_change("PrAN_verb_left", "L2", "paroxytone")`) and in the centrofrontal ROI (`r phase_change("PrAN_verb", "L2", "paroxytone")`). The amplitude for oxytone stems did not change significantly (left anterior, `r phase_change("PrAN_verb_left", "L2", "oxytone")`; centrofrontal, `r phase_change("PrAN_verb", "L2", "oxytone")`).
-- In the L1 group, the amplitude for paroxytone stems was more negative at post than at pre in the left anterior ROI (*M* = `r stress_phase_mean("PrAN_verb_left", "L1", "paroxytone", "post")` µV vs. `r stress_phase_mean("PrAN_verb_left", "L1", "paroxytone", "pre")` µV), and this change was not significant after FDR correction (`r phase_change("PrAN_verb_left", "L1", "paroxytone")`; centrofrontal, `r phase_change("PrAN_verb", "L1", "paroxytone")`). The amplitude for oxytone stems did not change (left anterior, `r phase_change("PrAN_verb_left", "L1", "oxytone")`; centrofrontal, `r phase_change("PrAN_verb", "L1", "oxytone")`).
-- The change in the difference between oxytone and paroxytone stems from pre to post was therefore due to the paroxytone stems in both groups. The paroxytone stems became more negative in the L1 group and less negative in the L2 group, and the oxytone stems did not change.
-- The *p* values were corrected for the false discovery rate over the four comparisons of each ROI.
+- In the L2 group, the amplitude for paroxytone stems was less negative at post than at pre in both ROIs. In the L1 group, it was more negative at post than at pre in the left anterior ROI, and this change was not significant after FDR correction. The amplitude for oxytone stems did not change significantly in either group.
+- The change in the difference between oxytone and paroxytone stems from pre to post was therefore due to the paroxytone stems in both groups.
+
+```{r}
+phase_stress_table()
+```
 
 ## Noun cue at noun F0
 
@@ -601,9 +884,12 @@ figure("erp_matlab_stress_pre_post_FC5.png")
 figure("erp_matlab_PrAN_noun_F3.png")
 ```
 
-- The overall amplitude was less negative at post than at pre (*M* = `r level_mean("PrAN_noun", "phase", "post")` µV vs. `r level_mean("PrAN_noun", "phase", "pre")` µV; Phase, `r anova_result("PrAN_noun", "phase")`). The amplitude changed from `r group_mean("PrAN_noun", "L1", "phase", "pre")` µV to `r group_mean("PrAN_noun", "L1", "phase", "post")` µV in the L1 group and from `r group_mean("PrAN_noun", "L2", "phase", "pre")` µV to `r group_mean("PrAN_noun", "L2", "phase", "post")` µV in the L2 group, and the change did not differ between the groups (Group × Phase, `r anova_result("PrAN_noun", "group:phase")`).
-- The amplitude did not differ between oxytone and paroxytone noun cues (*M* = `r level_mean("PrAN_noun", "splice", "c")` µV vs. `r level_mean("PrAN_noun", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun", "splice")`), and the difference did not vary between the groups (Group × Noun Cue, `r anova_result("PrAN_noun", "group:splice")`) or between the groups across phases (Group × Phase × Noun Cue, `r anova_result("PrAN_noun", "group:phase:splice")`).
-- The difference between oxytone and paroxytone noun cues was not significant for L1 at pre (`r difference("PrAN_noun", "L1", "pre")`), L1 at post (`r difference("PrAN_noun", "L1", "post")`), L2 at pre (`r difference("PrAN_noun", "L2", "pre")`), or L2 at post (`r difference("PrAN_noun", "L2", "post")`).
+- The amplitude did not differ between oxytone and paroxytone noun cues (*M* = `r level_mean("PrAN_noun", "splice", "c")` µV vs. `r level_mean("PrAN_noun", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun", "splice")`), and the difference did not vary with Group or Phase (`r smallest_p("PrAN_noun", with_group_and_phase("splice"))`).
+- The overall amplitude was less negative at post than at pre (*M* = `r level_mean("PrAN_noun", "phase", "post")` µV vs. `r level_mean("PrAN_noun", "phase", "pre")` µV; Phase, `r anova_result("PrAN_noun", "phase")`), and the change did not differ between the groups (Group × Phase, `r anova_result("PrAN_noun", "group:phase")`).
+
+```{r}
+comparison_table("PrAN_noun")
+```
 
 **Early part of the PrAN window, 136 to 200 ms**
 
@@ -612,21 +898,23 @@ figure("erp_matlab_PrAN_noun_early_F3.png")
 ```
 
 - The waveform is shown at F3, which is in both ROIs. The large dots in the topographies are the centrofrontal electrodes (F3, FCz, FC1, and Cz).
-- At the left anterior electrodes (F7, F3, and FC5), oxytone noun cues produced a more negative amplitude than paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early_left", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early_left", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early_left", "splice")`). The difference did not vary between the groups (Group × Noun Cue, `r anova_result("PrAN_noun_early_left", "group:splice")`) or between the groups across phases (Group × Phase × Noun Cue, `r anova_result("PrAN_noun_early_left", "group:phase:splice")`).
-- At the left anterior electrodes, the difference between oxytone and paroxytone noun cues was negative for L1 at pre (`r difference("PrAN_noun_early_left", "L1", "pre")`), L1 at post (`r difference("PrAN_noun_early_left", "L1", "post")`), and L2 at post (`r difference("PrAN_noun_early_left", "L2", "post")`), and it was close to zero for L2 at pre (`r difference("PrAN_noun_early_left", "L2", "pre")`). No pairwise comparison was significant after FDR correction.
-- At the centrofrontal electrodes (F3, FCz, FC1, and Cz), the amplitude did not differ between oxytone and paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early", "splice")`), and the difference did not vary between the groups (Group × Noun Cue, `r anova_result("PrAN_noun_early", "group:splice")`) or between the groups across phases (Group × Phase × Noun Cue, `r anova_result("PrAN_noun_early", "group:phase:splice")`).
-- At the centrofrontal electrodes, the difference was not significant for L1 at pre (`r difference("PrAN_noun_early", "L1", "pre")`), L1 at post (`r difference("PrAN_noun_early", "L1", "post")`), L2 at pre (`r difference("PrAN_noun_early", "L2", "pre")`), or L2 at post (`r difference("PrAN_noun_early", "L2", "post")`).
+- At the left anterior electrodes (F7, F3, and FC5), oxytone noun cues produced a more negative amplitude than paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early_left", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early_left", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early_left", "splice")`). The difference did not vary with Group or Phase (`r smallest_p("PrAN_noun_early_left", with_group_and_phase("splice"))`), and no pairwise comparison was significant after FDR correction.
+- At the centrofrontal electrodes, the amplitude did not differ between oxytone and paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early", "splice")`), and the difference did not vary with Group or Phase (`r smallest_p("PrAN_noun_early", with_group_and_phase("splice"))`).
+
+```{r}
+comparison_table(c("PrAN_noun_early_left", "PrAN_noun_early"),
+                 roi = c("Left anterior", "Centrofrontal"))
+```
 
 **Acoustic difference between the two noun cues**
 
 - Each item has two recordings of the noun. The paroxytone cue is the noun recorded before a paroxytone verb, and the oxytone cue is the noun recorded before an oxytone verb. The `r acoustic("noun_duration", "items", 0)` nouns all have two syllables with stress on the first syllable.
-- The noun was shorter in the oxytone cue than in the paroxytone cue (*M* = `r acoustic("noun_duration", "oxytone", 0)` ms vs. `r acoustic("noun_duration", "paroxytone", 0)` ms, `r acoustic_test("noun_duration")`). The interval from the noun F0 event to the onset of the verb was `r acoustic("f0_event_to_verb", "oxytone", 0)` ms in the oxytone cue and `r acoustic("f0_event_to_verb", "paroxytone", 0)` ms in the paroxytone cue.
-- The first syllable was shorter in the oxytone cue than in the paroxytone cue (*M* = `r acoustic("syllable_1_duration", "oxytone", 0)` ms vs. `r acoustic("syllable_1_duration", "paroxytone", 0)` ms, `r acoustic_test("syllable_1_duration")`), and the second syllable was also shorter (*M* = `r acoustic("syllable_2_duration", "oxytone", 0)` ms vs. `r acoustic("syllable_2_duration", "paroxytone", 0)` ms, `r acoustic_test("syllable_2_duration")`). The second syllable began `r acoustic("f0_event_to_syllable_2", "oxytone", 0)` ms after the noun F0 event in the oxytone cue and `r acoustic("f0_event_to_syllable_2", "paroxytone", 0)` ms after it in the paroxytone cue.
-- The fundamental frequency of the second syllable was lower in the oxytone cue than in the paroxytone cue (*M* = `r acoustic("f0_syllable_2", "oxytone", 2)` vs. `r acoustic("f0_syllable_2", "paroxytone", 2)` semitones; difference `r acoustic("f0_syllable_2", "difference", 2)` semitones, `r acoustic_test("f0_syllable_2")`). The fundamental frequency of the first syllable was also lower in the oxytone cue (*M* = `r acoustic("f0_syllable_1", "oxytone", 2)` vs. `r acoustic("f0_syllable_1", "paroxytone", 2)` semitones; difference `r acoustic("f0_syllable_1", "difference", 2)` semitones, `r acoustic_test("f0_syllable_1")`), and the difference was present in the first 50 ms after the noun F0 event (`r acoustic("f0_0_50", "difference", 2)` semitones, `r acoustic_test("f0_0_50")`).
-- The rise in fundamental frequency from the first to the second syllable was larger in the oxytone cue than in the paroxytone cue (*M* = `r acoustic("f0_rise", "oxytone", 2)` vs. `r acoustic("f0_rise", "paroxytone", 2)` semitones, `r acoustic_test("f0_rise")`).
-- The peak of the fundamental frequency was lower in the oxytone cue (`r acoustic("f0_peak", "difference", 2)` semitones, `r acoustic_test("f0_peak")`) and occurred `r acoustic("f0_peak_time", "oxytone", 0)` ms after the noun F0 event in the oxytone cue and `r acoustic("f0_peak_time", "paroxytone", 0)` ms after it in the paroxytone cue.
-- The intensity of the second syllable was lower in the oxytone cue (`r acoustic("intensity_syllable_2", "difference", 1)` dB, `r acoustic_test("intensity_syllable_2")`), and the intensity of the first syllable was also lower (`r acoustic("intensity_syllable_1", "difference", 1)` dB, `r acoustic_test("intensity_syllable_1")`).
-- The two noun cues therefore differed in duration, fundamental frequency, and intensity in both syllables, and the difference in fundamental frequency began at the noun F0 event.
+- The oxytone cue was shorter, lower in fundamental frequency, and lower in intensity than the paroxytone cue in both syllables. The rise in fundamental frequency from the first to the second syllable was larger in the oxytone cue.
+- The difference in fundamental frequency began at the noun F0 event (second table).
+
+```{r}
+acoustic_table()
+```
 
 ```{r}
 acoustics |>
@@ -650,8 +938,11 @@ acoustics |>
 figure("erp_matlab_LAN_noun_F7.png")
 ```
 
-- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("LAN_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("LAN_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("LAN_noun", "noun_match")`), and the difference did not vary between the groups (Group × Noun Match, `r anova_result("LAN_noun", "group:noun_match")`) or between the groups across phases (Group × Phase × Noun Match, `r anova_result("LAN_noun", "group:phase:noun_match")`).
-- The difference between mismatched and matched noun cues was not significant for L1 at pre (`r difference("LAN_noun", "L1", "pre")`), L1 at post (`r difference("LAN_noun", "L1", "post")`), L2 at pre (`r difference("LAN_noun", "L2", "pre")`), or L2 at post (`r difference("LAN_noun", "L2", "post")`).
+- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("LAN_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("LAN_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("LAN_noun", "noun_match")`), and the difference did not vary with Group or Phase (`r smallest_p("LAN_noun", with_group_and_phase("noun_match"))`).
+
+```{r}
+comparison_table("LAN_noun")
+```
 
 **N400, 300 to 500 ms, ROI Cz, CP1, CP2, and Pz**
 
@@ -659,8 +950,11 @@ figure("erp_matlab_LAN_noun_F7.png")
 figure("erp_matlab_N400_noun_Pz.png")
 ```
 
-- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("N400_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("N400_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("N400_noun", "noun_match")`), and the difference did not vary between the groups (Group × Noun Match, `r anova_result("N400_noun", "group:noun_match")`) or between the groups across phases (Group × Phase × Noun Match, `r anova_result("N400_noun", "group:phase:noun_match")`).
-- The difference between mismatched and matched noun cues was not significant for L1 at pre (`r difference("N400_noun", "L1", "pre")`), L1 at post (`r difference("N400_noun", "L1", "post")`), L2 at pre (`r difference("N400_noun", "L2", "pre")`), or L2 at post (`r difference("N400_noun", "L2", "post")`).
+- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("N400_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("N400_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("N400_noun", "noun_match")`), and the difference did not vary with Group or Phase (`r smallest_p("N400_noun", with_group_and_phase("noun_match"))`).
+
+```{r}
+comparison_table("N400_noun")
+```
 
 **P600, 400 to 700 ms, ROI Cz, CP1, CP2, and Pz**
 
@@ -668,8 +962,24 @@ figure("erp_matlab_N400_noun_Pz.png")
 figure("erp_matlab_P600_noun_Pz.png")
 ```
 
-- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("P600_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("P600_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("P600_noun", "noun_match")`), and the difference did not vary between the groups (Group × Noun Match, `r anova_result("P600_noun", "group:noun_match")`) or between the groups across phases (Group × Phase × Noun Match, `r anova_result("P600_noun", "group:phase:noun_match")`).
-- The difference between mismatched and matched noun cues was not significant for L1 at pre (`r difference("P600_noun", "L1", "pre")`), L1 at post (`r difference("P600_noun", "L1", "post")`), L2 at pre (`r difference("P600_noun", "L2", "pre")`), or L2 at post (`r difference("P600_noun", "L2", "post")`).
+- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("P600_noun", "noun_match", "Mismatch")` µV vs. `r level_mean("P600_noun", "noun_match", "Match")` µV; Noun Match, `r anova_result("P600_noun", "noun_match")`), and the difference did not vary with Group or Phase (`r smallest_p("P600_noun", with_group_and_phase("noun_match"))`).
+
+```{r}
+comparison_table("P600_noun")
+```
+
+**P600, 500 to 700 ms, ROI Cz, CP1, CP2, and Pz**
+
+```{r}
+figure("erp_matlab_P600_noun_late_Pz.png")
+```
+
+- The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("P600_noun_late", "noun_match", "Mismatch")` µV vs. `r level_mean("P600_noun_late", "noun_match", "Match")` µV; Noun Match, `r anova_result("P600_noun_late", "noun_match")`), and the difference did not vary with Group or Phase (`r smallest_p("P600_noun_late", with_group_and_phase("noun_match"))`).
+- Oxytone verbs produced a more positive amplitude than paroxytone verbs (*M* = `r level_mean("P600_noun_late", "verb_stress", "oxytone")` µV vs. `r level_mean("P600_noun_late", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("P600_noun_late", "verb_stress")`). In these four conditions the oxytone verbs have a past suffix and the paroxytone verbs have a present suffix, and this window is after the suffix onset.
+
+```{r}
+comparison_table("P600_noun_late")
+```
 
 ## Verb stress at verb F0 during training
 
@@ -679,54 +989,70 @@ figure("erp_matlab_P600_noun_Pz.png")
 figure("erp_matlab_PrAN_training_F3.png")
 ```
 
+- The amplitude did not differ between oxytone and paroxytone stems (*M* = `r level_mean("PrAN_training", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_training", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_training", "verb_stress")`), and the difference did not vary with Group or Block (`r smallest_p("PrAN_training", with_group_and_phase("verb_stress", "block"))`).
 - The overall amplitude did not change across the four training blocks (Block, `r anova_result("PrAN_training", "block")`), and the change did not differ between the groups (Group × Block, `r anova_result("PrAN_training", "group:block")`).
-- The mean amplitude in blocks 1 to 4 was `r block_means("L1")` in the L1 group and `r block_means("L2")` in the L2 group.
-- The amplitude did not differ between oxytone and paroxytone stems (*M* = `r level_mean("PrAN_training", "verb_stress", "oxytone")` µV vs. `r level_mean("PrAN_training", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("PrAN_training", "verb_stress")`), and the difference did not vary between the groups (Group × Verb Stress, `r anova_result("PrAN_training", "group:verb_stress")`), across blocks (Block × Verb Stress, `r anova_result("PrAN_training", "block:verb_stress")`), or between the groups across blocks (Group × Block × Verb Stress, `r anova_result("PrAN_training", "group:block:verb_stress")`).
-- In the L1 group, the difference between oxytone and paroxytone stems was not significant in any block (`r block_differences("L1")`).
-- In the L2 group, the difference between oxytone and paroxytone stems was not significant in any block (`r block_differences("L2")`).
+
+```{r}
+comparison_table("PrAN_training")
+```
 
 **Amplitude from 600 to 800 ms and reaction time, ROI F3, FCz, FC1, and Cz**
 
 - The amplitude from 600 to 800 ms after verb F0 did not differ between oxytone and paroxytone stems (Verb Stress, `r late_result("verb_stress")`), and the difference did not vary between the groups (Group × Verb Stress, `r late_result("group:verb_stress")`).
-- In the L1 group, the amplitude was `r late_mean("L1", "oxytone", "amplitude")` µV for oxytone stems and `r late_mean("L1", "paroxytone", "amplitude")` µV for paroxytone stems (oxytone minus paroxytone, `r late_difference("L1")`). In the L2 group, the amplitude was `r late_mean("L2", "oxytone", "amplitude")` µV for oxytone stems and `r late_mean("L2", "paroxytone", "amplitude")` µV for paroxytone stems (`r late_difference("L2")`).
-- The mean reaction time of the trials in this analysis was `r late_mean("L1", "oxytone", "rt")` ms for oxytone stems and `r late_mean("L1", "paroxytone", "rt")` ms for paroxytone stems in the L1 group, and `r late_mean("L2", "oxytone", "rt")` ms and `r late_mean("L2", "paroxytone", "rt")` ms in the L2 group. Reaction times were calculated from stem offset, so most responses followed the 600 to 800 ms window.
-- The amplitude of each trial was analysed with Group, Verb Stress, and log-transformed Reaction Time as fixed effects and Participant and Item as random effects. The amplitude was more negative in trials with longer reaction times (Reaction Time, `r late_fixed("log_rt")`).
-- The relation between the amplitude and the reaction time was significant in the L2 group (`r late_slope("L2")`) and not in the L1 group (`r late_slope("L1")`), and the difference between the groups was not significant (Group × Reaction Time, `r late_fixed("group_c:log_rt")`).
-- The relation did not differ between oxytone and paroxytone stems (Verb Stress × Reaction Time, `r late_fixed("verb_stress_c:log_rt")`; Group × Verb Stress × Reaction Time, `r late_fixed("group_c:verb_stress_c:log_rt")`).
+- Reaction times were calculated from stem offset, so most responses followed the 600 to 800 ms window.
 
-# All effects at *p* < .05
+```{r}
+late_table()
+```
+
+- The amplitude of each trial was analysed with Group, Verb Stress, and log-transformed Reaction Time as fixed effects and Participant and Item as random effects.
+- The amplitude was more negative in trials with longer reaction times (Reaction Time, `r late_fixed("log_rt")`).
+- The relation was significant in the L2 group (`r late_slope("L2")`) and not in the L1 group (`r late_slope("L1")`), and the difference between the groups was not significant (Group × Reaction Time, `r late_fixed("group_c:log_rt")`).
+- The relation did not differ between oxytone and paroxytone stems (Verb Stress × Reaction Time, `r late_fixed("verb_stress_c:log_rt")`).
+
+```{r}
+late_model_table()
+```
+
+**Amplitude around the button press, ROI F3, FCz, FC1, and Cz**
+
+```{r}
+figure("erp_matlab_response_training.png")
+```
+
+- The figure shows the mean of the four ROI electrodes, on which the statistics were computed. Time zero is the button press. In both groups, the waveform has a negative peak at the button press.
+- The button press followed the verb F0 event by `r press_time("L1", "oxytone")` ms for oxytone stems and `r press_time("L1", "paroxytone")` ms for paroxytone stems in the L1 group, and by `r press_time("L2", "oxytone")` ms and `r press_time("L2", "paroxytone")` ms in the L2 group.
+- The amplitude did not differ between oxytone and paroxytone stems in any of the three windows (Verb Stress, `r smallest_press_p("verb_stress")`), and the difference did not vary between the groups (Group × Verb Stress, `r smallest_press_p("group:verb_stress")`).
+- From 400 to 200 ms before the button press, the overall amplitude was more positive in the L2 group than in the L1 group (*M* = `r press_mean("-400 to -200", "L2")` µV vs. `r press_mean("-400 to -200", "L1")` µV; Group, `r press_result("-400 to -200", "group")`). The groups did not differ in the other two windows (Group, `r smallest_press_p("group", c("-200 to 0", "0 to 200"))`).
+
+```{r}
+press_table()
+```
+
+```{r}
+press_anova_table()
+```
+
+# All effects
+
+- *p* values below .05 are in bold.
 
 **Behavioural models**
 
+- β is in log10 units for reaction time and in log odds for accuracy. The 95% CI is β ± 1.96 *SE*.
+
 ```{r}
-fixed_effects |>
-  filter(p < .05, term != "(Intercept)") |>
-  transmute(Model = MODEL_LABELS[model], Effect = label_effect(term),
-            `β` = minus(sprintf("%.3f", estimate)), SE = sprintf("%.3f", se),
-            `t or z` = minus(sprintf("%.2f", statistic)),
-            p = if_else(p < .001, "< .001", str_remove(sprintf("%.3f", p), "^0"))) |>
-  kable(align = "llrrrr")
+fixed_table(fixed_effects)
 ```
 
 **ERP ANOVAs**
 
-```{r}
-anova |>
-  filter(p < .05) |>
-  transmute(Component = MODEL_LABELS[model], Effect = label_effect(effect),
-            df = paste(df1, df2, sep = ", "), F = sprintf("%.2f", F),
-            p = if_else(p < .001, "< .001", str_remove(sprintf("%.3f", p), "^0")),
-            `ηp²` = str_remove(sprintf("%.2f", pes), "^0")) |>
-  kable(align = "llrrrr")
-```
-
-# ANOVA and permutation *p* values
+- The permutation *p* value is given for the effects at pre and post.
 
 ```{r}
-permutation_table |>
-  transmute(Component = MODEL_LABELS[model], Effect = label_effect(effect),
-            `ANOVA p` = if_else(p < .001, "< .001", str_remove(sprintf("%.3f", p), "^0")),
-            `Permutation p` = if_else(p_permutation < .001, "< .001",
-                                      str_remove(sprintf("%.3f", p_permutation), "^0"))) |>
-  kable(align = "llrr")
+anova_complete |>
+  mutate(Component = MODEL_LABELS[model],
+         `Permutation *p*` = if_else(is.na(p_permutation), "", plain_p(p_permutation))) |>
+  (\(rows) bind_cols(anova_rows_with(rows, "Component"), select(rows, `Permutation *p*`)))() |>
+  kable(align = "llrrrrr")
 ```

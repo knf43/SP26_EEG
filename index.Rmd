@@ -50,6 +50,12 @@ The six versions of one item are shown below.
 | 5 | el dueño busca la llave | Match | oxytone | Mismatch | present |
 | 6 | el dueño buscó la llave | Match | oxytone | Match | past |
 
+The mean fundamental frequency (F0) contour of each version is shown below, averaged over the experimental sentences. Each syllable was divided into ten equal steps. Blue parts come from the recording of the present sentence and orange parts come from the recording of the past sentence, and the black line is the splice point. The thin lines are conditions 1 and 6.
+
+```{r}
+knitr::include_graphics("figures/stimulus_f0_contours.png")
+```
+
 ## Participants
 
 | | Total | L1 Spanish | L2 learners |

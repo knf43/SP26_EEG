@@ -64,25 +64,62 @@ statement <- function(row) {
   }
 }
 
-extent <- function(row) {
-  sprintf("at %d %s (%s; largest at %s; mean difference %s µV; cluster %s, corrected %s)",
-          row$n_channels, if (row$n_channels == 1) "electrode" else "electrodes",
-          str_replace_all(row$channels, " ", ", "), row$peak_channel,
-          minus(sprintf("%.2f", row$mean_difference)),
-          p_value(row$p), p_value(row$p_corrected))
+pair <- function(row) {
+  if (str_starts(row$first, "after")) {
+    sprintf("the difference (oxytone minus paroxytone) %s and %s", row$first, row$second)
+  } else {
+    sprintf("%s and %s", row$first, row$second)
+  }
 }
+
+electrodes <- function(row) {
+  sprintf("%d %s (%s)", row$n_channels,
+          if (row$n_channels == 1) "electrode" else "electrodes",
+          str_replace_all(row$channels, " ", ", "))
+}
+
+difference <- function(row) minus(sprintf("%.2f", row$mean_difference))
 
 sentence <- function(row) {
   if (row$direction == "none") {
-    sprintf("**%s.** No cluster was formed.", row$comparison)
+    sprintf("**%s.** %s did not differ. No electrode passed the cluster threshold.",
+            row$comparison, capitalise(pair(row)))
   } else if (row$significant == 1) {
-    sprintf("**%s.** %s %s. The cluster was %s after correction.",
-            row$comparison, capitalise(statement(row)), extent(row),
-            if (row$significant_corrected == 1) "significant" else "not significant")
+    result <- if (row$significant_corrected == 1) {
+      sprintf("differed (%s, corrected %s)", p_value(row$p), p_value(row$p_corrected))
+    } else {
+      sprintf("differed before correction (%s) and did not differ after correction (%s)",
+              p_value(row$p), p_value(row$p_corrected))
+    }
+    sprintf("**%s.** %s %s. %s. The cluster had %s, with the largest difference at %s and a mean difference of %s µV.",
+            row$comparison, capitalise(pair(row)), result, capitalise(statement(row)),
+            electrodes(row), row$peak_channel, difference(row))
   } else {
-    sprintf("**%s.** No significant cluster. In the largest cluster, %s %s.",
-            row$comparison, statement(row), extent(row))
+    sprintf("**%s.** %s did not differ (%s, corrected %s). In the largest cluster, %s at %s, with the largest difference at %s and a mean difference of %s µV.",
+            row$comparison, capitalise(pair(row)), p_value(row$p), p_value(row$p_corrected),
+            statement(row), electrodes(row), row$peak_channel, difference(row))
   }
+}
+
+# p value of a table cell, in bold below .05
+plain_p <- function(p) {
+  text <- if_else(p < .001, "<\u00a0.001", str_remove(sprintf("%.3f", p), "^0"))
+  if_else(p < .05, paste0("**", text, "**"), text)
+}
+
+# the largest cluster of each test of one component
+cluster_table <- function(rows) {
+  found  <- rows$direction != "none"
+  result <- map_chr(seq_len(nrow(rows)), \(i) capitalise(statement(rows[i, ])))
+  tibble(`Group and phase` = str_replace_all(rows$comparison, " ", "\u00a0"),
+         `Largest cluster` = if_else(found, result, "No electrode passed the cluster threshold"),
+         Electrodes = if_else(found, paste0(rows$n_channels, " (",
+                                            str_replace_all(rows$channels, " ", ", "), ")"), ""),
+         `Largest difference at` = if_else(found, rows$peak_channel, ""),
+         `Mean difference (µV)` = if_else(found, minus(sprintf("%.2f", rows$mean_difference)), ""),
+         `*p*` = if_else(found, plain_p(rows$p), ""),
+         `Corrected *p*` = if_else(found, plain_p(rows$p_corrected), "")) |>
+    kable(align = "lllcrrr")
 }
 
 summary_list <- function(rows) {
@@ -103,23 +140,23 @@ summary_list <- function(rows) {
 # Method
 
 - The tests on this page are the comparisons of the Results page, in the same order. They were tested with cluster-based permutation tests over all `r settings$electrodes` electrodes, and not in the region of interest (ROI) of each component.
-- The tests follow the EEGLAB group analysis tutorial. The amplitude was averaged over the time window of the component at every electrode, and the two conditions were compared with permutation statistics and cluster correction in FieldTrip, with the default cluster settings of EEGLAB.
-- Neighbouring electrodes with *p* < `r str_remove(sprintf("%.2f", settings$cluster_threshold), "^0")` formed a cluster. The sum of the *t* values of each cluster was compared with the largest cluster sums of `r settings$permutations` random permutations of the data, with a two-sided significance level of `r str_remove(sprintf("%.2f", settings$alpha), "^0")`.
+- The tests follow the EEGLAB group analysis tutorial. The amplitude was averaged over the time window of the component at every electrode, and the two conditions were compared with permutation statistics and cluster correction in FieldTrip, with the default cluster settings of EEGLAB. The tests were run with EEGLAB 2025.1.0 and its Fieldtrip-lite plugin (version 250523) in MATLAB R2024a.
+- Neighbouring electrodes with *p* < `r str_remove(sprintf("%.2f", settings$cluster_threshold), "^0")` formed a cluster. The sum of the *t* values of each cluster was compared with the largest cluster sums of `r settings$permutations` random permutations of the data, with a two-sided significance level of `r str_remove(sprintf("%.2f", settings$alpha), "^0")`. Each test has one *p* value, the *p* value of its largest cluster.
 - Each comparison was tested within each group at the pre test (pre) and at the post test (post), for `r settings$n_L1` first language (L1) speakers and `r settings$n_L2` second language (L2) learners of Spanish. These are the pairwise comparisons of the ANOVAs.
-- Two time windows differ from the Results page. The P600 window is 500 to 700 ms, and the window of the PrAN to the noun cue is 136 to 200 ms.
-- One comparison was added. The PrAN to verb stress was tested separately after an oxytone noun cue and after a paroxytone noun cue, with all six conditions, and the two were compared.
+- The P600 was tested from 500 to 700 ms, and the PrAN to the noun cue from 136 to 200 ms. The Results page reports these two windows and also the 400 to 700 ms and the 136 to 280 ms windows.
+- The PrAN to verb stress was also tested separately after an oxytone noun cue and after a paroxytone noun cue, with all six conditions, and the two were compared, as on the Results page.
 - `r settings$tests` tests were run. The *p* values were corrected for the false discovery rate (FDR) over the tests of each component, as the pairwise comparisons of the ANOVAs.
-- Every comparison is reported, including the comparisons without a significant cluster.
+- Every comparison is reported, including the comparisons in which the two conditions did not differ. Each table gives the largest cluster of each test, and *p* values below .05 are in bold.
 - Each figure shows the difference between the two conditions in the time window for each group and phase. The electrodes of a cluster at *p* < .05 before correction are drawn as large dots.
-- The electrodes of a cluster describe where the difference was found. They are not exact borders of the effect.
+- The test tells us that the two conditions differed. It does not tell us exactly which electrodes show the difference. The electrodes listed are where the difference was found.
 
-# Clusters significant after correction
+# Conditions that differed after correction
 
 ```{r, results="asis"}
 summary_list(filter(clusters, significant_corrected == 1))
 ```
 
-# Clusters at *p* < .05 before correction only
+# Conditions that differed before correction only
 
 ```{r, results="asis"}
 summary_list(filter(clusters, significant == 1, significant_corrected == 0))
@@ -133,9 +170,7 @@ for (name in unique(SECTIONS$section)) {
     rows <- filter(clusters, component == part)
     cat("\n**", rows$heading[1], "**\n\n", sep = "")
     cat("![](", file.path(FIGURE_DIR, rows$figure[1]), ")\n\n", sep = "")
-    for (i in seq_len(nrow(rows))) {
-      cat("- ", sentence(rows[i, ]), "\n", sep = "")
-    }
+    print(cluster_table(rows))
     cat("\n")
   }
 }

@@ -72,6 +72,9 @@ MODELS <- list(
   P600_noun = list(conditions = NOUN_CONDITIONS,
                    within = c("phase", "verb_stress", "noun_match"),
                    effect = "noun_match"),
+  P600_noun_late = list(conditions = NOUN_CONDITIONS,
+                        within = c("phase", "verb_stress", "noun_match"),
+                        effect = "noun_match"),
   LAN_verb  = list(conditions = VERB_CONDITIONS,
                    within = c("phase", "verb_stress", "verb_match"),
                    effect = "verb_match"),
@@ -80,7 +83,10 @@ MODELS <- list(
                    effect = "verb_match"),
   P600_verb = list(conditions = VERB_CONDITIONS,
                    within = c("phase", "verb_stress", "verb_match"),
-                   effect = "verb_match")
+                   effect = "verb_match"),
+  P600_verb_late = list(conditions = VERB_CONDITIONS,
+                        within = c("phase", "verb_stress", "verb_match"),
+                        effect = "verb_match")
 )
 
 # helper functions

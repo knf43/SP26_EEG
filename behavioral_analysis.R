@@ -94,6 +94,25 @@ fixed_effects <- function(model, label) {
          p         = round(table[[ncol(table)]], 4))
 }
 
+# marginal and conditional r squared, convergence and residuals of one model
+model_checks <- function(model, label) {
+  logistic     <- isGLMM(model)
+  scale        <- if (logistic) 1 else sigma(model)
+  fixed_var    <- var(as.vector(model.matrix(model) %*% fixef(model)))
+  random_var   <- mean(Matrix::rowSums((getME(model, "Z") %*% getME(model, "Lambda"))^2)) * scale^2
+  residual_var <- if (logistic) pi^2 / 3 else scale^2
+  total_var    <- fixed_var + random_var + residual_var
+  residual     <- if (logistic) NA else as.vector(scale(resid(model)))
+  tibble(observations      = nobs(model),
+         r2_marginal       = round(fixed_var / total_var, 3),
+         r2_conditional    = round((fixed_var + random_var) / total_var, 3),
+         converged         = is.null(model@optinfo$conv$lme4$messages),
+         singular          = isSingular(model),
+         residual_skewness = round(mean(residual^3), 2),
+         residual_kurtosis = round(mean(residual^4), 2)) |>
+    mutate(model = label, .before = 1)
+}
+
 estimated_means <- function(model, label, effect, by) {
   emmeans(model, as.formula(paste("~", effect, "|", paste(by, collapse = " * "))),
           weights = "proportional", type = "response") |>
@@ -251,6 +270,8 @@ MODELS <- c(rt_verb           = rt_models$verb,
 
 fixed_all <- imap(MODELS, fixed_effects) |> bind_rows()
 
+checks_all <- imap(MODELS, model_checks) |> bind_rows()
+
 followup_all <- imap(MODELS[1:4], \(model, name) {
   followup(model, name, "match", c("group", "phase"))
 }) |>
@@ -272,6 +293,9 @@ print(training_descriptives, n = Inf)
 cat("\nfixed effects\n")
 print(fixed_all, n = Inf)
 
+cat("\nmodel fit and checks\n")
+print(checks_all, n = Inf)
+
 cat("\nmismatch minus match, fdr corrected\n")
 print(followup_all, n = Inf)
 
@@ -282,6 +306,7 @@ print(filter(fixed_all, p < .05, term != "(Intercept)"), n = Inf)
 write_csv(prepost_descriptives,  path(OUTPUT_DIR, "behavioral_descriptives_prepost.csv"))
 write_csv(training_descriptives, path(OUTPUT_DIR, "behavioral_descriptives_training.csv"))
 write_csv(fixed_all,             path(OUTPUT_DIR, "behavioral_fixed_effects.csv"))
+write_csv(checks_all,            path(OUTPUT_DIR, "behavioral_model_checks.csv"))
 write_csv(followup_all,          path(OUTPUT_DIR, "behavioral_followup.csv"))
 write_csv(means_all,             path(OUTPUT_DIR, "behavioral_estimated_means.csv"))
 write_csv(select(long, participant, group, phase, trial, sound, correct, rt),
