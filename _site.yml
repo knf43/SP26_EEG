@@ -9,6 +9,8 @@ navbar:
       href: eeg_study_results.html
     - text: "Cluster tests"
       href: cluster_tests.html
+    - text: "Cluster tests over time"
+      href: cluster_tests_time.html
 output:
   html_document:
     theme: cosmo

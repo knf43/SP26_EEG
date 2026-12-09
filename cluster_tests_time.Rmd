@@ -1,0 +1,219 @@
+---
+title: "Cluster-Based Permutation Tests Over Time"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: false
+    theme: cosmo
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.align = "center", out.width = "100%")
+
+# libraries
+library(tidyverse)
+library(knitr)
+
+# configuration
+EXPORT_DIR <- "~/Kaylee_SP26"
+FIGURE_DIR <- "figures"
+
+SECTIONS <- tribble(
+  ~section,                                 ~contrast,                 ~heading,
+  "Verb violation at the suffix",           "verb_violation",          "Mismatched against matched suffixes",
+  "Verb stress at verb F0",                 "verb_stress",             "Oxytone against paroxytone stems",
+  "Verb stress at verb F0",                 "verb_stress_oxy_cue",     "Oxytone against paroxytone stems after an oxytone noun cue (conditions 4, 5, and 6)",
+  "Verb stress at verb F0",                 "verb_stress_parox_cue",   "Oxytone against paroxytone stems after a paroxytone noun cue (conditions 1, 3, and 2)",
+  "Verb stress at verb F0",                 "verb_stress_by_noun_cue", "After an oxytone against after a paroxytone noun cue",
+  "Noun cue at noun F0",                    "noun_cue",                "Oxytone against paroxytone noun cues",
+  "Noun violation at verb F0",              "noun_violation",          "Mismatched against matched noun cues",
+  "Verb stress at verb F0 during training", "training_verb_stress",    "Oxytone against paroxytone stems"
+)
+
+COMPARISONS <- c("L1, pre" = "L1 at pre", "L1, post" = "L1 at post",
+                 "L2, pre" = "L2 at pre", "L2, post" = "L2 at post",
+                 "oxytone minus paroxytone, L1, pre"  = "L1 at pre",
+                 "oxytone minus paroxytone, L1, post" = "L1 at post",
+                 "oxytone minus paroxytone, L2, pre"  = "L2 at pre",
+                 "oxytone minus paroxytone, L2, post" = "L2 at post",
+                 "L1" = "L1", "L2" = "L2")
+
+NOTES <- c(verb_stress = "The oxytone verbs have a past suffix and the paroxytone verbs have a present suffix. The suffix begins during this epoch, so a difference late in the epoch includes the response to the suffix.")
+
+# data
+clusters <- read_csv(file.path(EXPORT_DIR, "sp26_cluster_tests.csv"),
+                     show_col_types = FALSE) |>
+  filter(contrast %in% SECTIONS$contrast, comparison %in% names(COMPARISONS)) |>
+  left_join(SECTIONS, by = "contrast") |>
+  mutate(contrast = factor(contrast, levels = SECTIONS$contrast),
+         test = unname(COMPARISONS[comparison]),
+         first = str_replace(first, "^after ", "after an "),
+         second = str_replace(second, "^after ", "after a ")) |>
+  arrange(contrast, match(comparison, names(COMPARISONS)), p)
+
+settings <- read_csv(file.path(EXPORT_DIR, "sp26_cluster_settings.csv"),
+                     show_col_types = FALSE)
+
+# one row for each test, with its largest cluster and the corrected p value
+tests <- clusters |>
+  group_by(contrast, test) |>
+  slice(1) |>
+  group_by(contrast) |>
+  mutate(p_corrected = p.adjust(p, method = "fdr")) |>
+  ungroup() |>
+  arrange(contrast, match(test, unique(COMPARISONS)))
+
+# other clusters of a test at p < .05
+second <- clusters |>
+  group_by(contrast, test) |>
+  slice(-1) |>
+  ungroup() |>
+  filter(p < .05)
+
+# helper functions
+minus <- function(x) str_replace_all(x, "-", "−")
+
+p_text <- function(p) {
+  near <- p < .05 & round(p, 3) >= .05
+  case_when(p < .001 ~ "< .001",
+            near ~ str_remove(sprintf("%.4f", floor(p * 1e4) / 1e4), "^0"),
+            TRUE ~ str_remove(sprintf("%.3f", p), "^0"))
+}
+
+p_value <- function(p) {
+  text <- p_text(p)
+  if_else(str_starts(text, "<"), paste("*p*", text), paste("*p* =", text))
+}
+
+# p value of a table cell, in bold below .05
+plain_p <- function(p) {
+  text <- str_replace(p_text(p), "< ", "< ")
+  if_else(p < .05, paste0("**", text, "**"), text)
+}
+
+capitalise <- function(x) paste0(toupper(str_sub(x, 1, 1)), str_sub(x, 2))
+
+statement <- function(row) {
+  if (str_starts(row$first, "after")) {
+    sprintf("the difference (oxytone minus paroxytone) was %s %s than %s",
+            row$direction, row$first, row$second)
+  } else {
+    sprintf("%s was %s than %s", row$first, row$direction, row$second)
+  }
+}
+
+pair <- function(row) {
+  if (str_starts(row$first, "after")) {
+    sprintf("the difference (oxytone minus paroxytone) %s and %s", row$first, row$second)
+  } else {
+    sprintf("%s and %s", row$first, row$second)
+  }
+}
+
+time_range <- function(row) sprintf("%d to %d ms", row$start_ms, row$end_ms)
+
+electrodes <- function(row) {
+  sprintf("%d %s (%s)", row$n_channels,
+          if (row$n_channels == 1) "electrode" else "electrodes",
+          str_replace_all(row$channels, " ", ", "))
+}
+
+difference <- function(x) minus(sprintf("%.2f", x))
+
+sentence <- function(row) {
+  result <- if (row$p_corrected < .05) {
+    sprintf("differed (%s, corrected %s)", p_value(row$p), p_value(row$p_corrected))
+  } else {
+    sprintf("differed before correction (%s) and did not differ after correction (%s)",
+            p_value(row$p), p_value(row$p_corrected))
+  }
+  sprintf("%s. %s. %s %s. %s from %s. The cluster had %s, with the largest difference at %s at %d ms and a mean difference of %s µV.",
+          row$heading, row$test, capitalise(pair(row)), result, capitalise(statement(row)),
+          time_range(row), electrodes(row), row$peak_channel, row$peak_ms,
+          difference(row$mean_difference))
+}
+
+second_sentence <- function(row) {
+  sprintf("A second cluster of the same test was %s from %s (%s). It had %s, with the largest difference at %s at %d ms and a mean difference of %s µV.",
+          row$direction, time_range(row), p_value(row$p), electrodes(row),
+          row$peak_channel, row$peak_ms, difference(row$mean_difference))
+}
+
+summary_list <- function(rows) {
+  if (nrow(rows) == 0) {
+    cat("\n- None.\n")
+  }
+  for (name in unique(rows$section)) {
+    cat("\n**", name, "**\n\n", sep = "")
+    found <- filter(rows, section == name)
+    for (i in seq_len(nrow(found))) {
+      more <- filter(second, contrast == found$contrast[i], test == found$test[i])
+      cat("- ", sentence(found[i, ]), sep = "")
+      for (j in seq_len(nrow(more))) cat(" ", second_sentence(more[j, ]), sep = "")
+      cat("\n")
+    }
+  }
+}
+
+# the largest cluster of each test of one comparison
+cluster_table <- function(name) {
+  first_rows <- filter(tests, contrast == name) |> mutate(label = test)
+  more_rows  <- filter(second, contrast == name) |>
+    mutate(label = paste0(test, ", second cluster"), p_corrected = NA)
+  rows <- bind_rows(first_rows, more_rows) |>
+    arrange(match(test, unique(COMPARISONS)), is.na(p_corrected))
+  tibble(`Group and phase` = str_replace_all(rows$label, " at ", " at "),
+         Cluster = map_chr(seq_len(nrow(rows)), \(i) capitalise(statement(rows[i, ]))),
+         `Time (ms)` = sprintf("%d to %d", rows$start_ms, rows$end_ms),
+         Electrodes = rows$n_channels,
+         `Largest difference at` = sprintf("%s, %d ms", rows$peak_channel, rows$peak_ms),
+         `Mean difference (µV)` = difference(rows$mean_difference),
+         `*p*` = plain_p(rows$p),
+         `Corrected *p*` = if_else(is.na(rows$p_corrected), "", plain_p(rows$p_corrected))) |>
+    kable(align = "lllrlrrr")
+}
+```
+
+# Method
+
+- The tests on this page are the comparisons of the [Cluster tests](cluster_tests.html) page, without a fixed time window. Each test covers every time point from `r settings$start_ms` to `r settings$end_ms` ms after the event at all `r settings$electrodes` electrodes, so the test shows when and where the two conditions differed.
+- The tests in fixed windows test the components that were predicted. The tests on this page check whether a difference was missed or occurred at a different time. They cover many more time points, so small or short differences are harder to detect.
+- The verb violation and the noun violation each have one test here, and not one test for each component.
+- The two conditions were compared with permutation statistics and cluster correction in FieldTrip. Neighbouring electrodes and time points with *p* < `r str_remove(sprintf("%.2f", settings$cluster_threshold), "^0")` formed a cluster. The sum of the *t* values of each cluster was compared with the largest cluster sums of `r settings$permutations` random permutations of the data, with a two-sided significance level of `r str_remove(sprintf("%.2f", settings$alpha), "^0")`. The data were at `r settings$sampling_rate` Hz. The tests were run with EEGLAB 2025.1.0 and its Fieldtrip-lite plugin (version 250523) in MATLAB R2024a.
+- Each comparison was tested within each group at the pre test (pre) and at the post test (post), for `r settings$n_L1` first language (L1) speakers and `r settings$n_L2` second language (L2) learners of Spanish.
+- `r nrow(tests)` tests were run. Each test has one *p* value, the *p* value of its largest cluster. The *p* values were corrected for the false discovery rate (FDR) over the tests of each comparison, as on the Cluster tests page. A second cluster of the same test at *p* < .05 is listed with its own *p* value.
+- Every comparison is reported, including the comparisons in which the two conditions did not differ. Each table gives the largest cluster of each test, and *p* values below .05 are in bold.
+- There is one figure for each cluster at *p* < .05. It shows the two conditions at the electrode with the largest difference, with the time range of the cluster in grey, and the difference between the two conditions in that time range at all electrodes. The electrodes of the cluster are drawn as large dots.
+- The epoch at verb F0 continues after the suffix onset, so a difference late in that epoch can include the response to the suffix.
+- The test tells us that the two conditions differed. It does not tell us exactly which electrodes or time points show the difference. The electrodes and times listed are where the difference was found.
+
+# Conditions that differed after correction
+
+```{r, results="asis"}
+summary_list(filter(tests, p_corrected < .05))
+```
+
+# Conditions that differed before correction only
+
+```{r, results="asis"}
+summary_list(filter(tests, p < .05, p_corrected >= .05))
+```
+
+```{r, results="asis"}
+for (name in unique(SECTIONS$section)) {
+  cat("\n\n# ", name, "\n\n", sep = "")
+
+  for (part in SECTIONS$contrast[SECTIONS$section == name]) {
+    cat("\n**", SECTIONS$heading[SECTIONS$contrast == part], "**\n\n", sep = "")
+    if (part %in% names(NOTES)) cat("- ", NOTES[[part]], "\n\n", sep = "")
+    print(cluster_table(part))
+    cat("\n")
+    figures <- filter(clusters, contrast == part, p < .05)$figure
+    for (file in figures) {
+      cat("![](", file.path(FIGURE_DIR, file), ")\n\n", sep = "")
+    }
+  }
+}
+```
