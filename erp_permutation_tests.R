@@ -29,7 +29,11 @@ EFFECTS <- tribble(
   "N400_noun",            "noun_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:noun_match",
   "P600_noun",            "noun_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:noun_match",
   "P600_verb_late",       "verb_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:verb_match",
-  "P600_noun_late",       "noun_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:noun_match"
+  "P600_noun_late",       "noun_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:noun_match",
+  "P600_verb_600to800",   "verb_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:verb_match",
+  "P600_noun_600to800",   "noun_match",  "Mismatch", "Match",      "verb_stress", "oxytone",    "paroxytone",  "verb_stress:noun_match",
+  "PrAN_verb_early",      "verb_stress", "oxytone",  "paroxytone", "noun_match",  "Match",      "Mismatch",    "verb_stress:noun_match",
+  "PrAN_verb_early_left", "verb_stress", "oxytone",  "paroxytone", "noun_match",  "Match",      "Mismatch",    "verb_stress:noun_match"
 )
 
 SCORES <- c("difference", "other_difference", "interaction", "mean")
@@ -177,10 +181,13 @@ test_score <- function(data, score) {
 # tests
 set.seed(SEED)
 
-# the windows added in december are tested last, so the random numbers of the
-# other components stay the same
+# the windows added in december are tested last, in the order they were
+# added, so the random numbers of the other components stay the same
 results <- scores |>
-  mutate(added = str_ends(model, "_late")) |>
+  mutate(added = case_when(str_starts(model, "PrAN_verb_early") ~ 3,
+                           str_ends(model, "_600to800") ~ 2,
+                           str_ends(model, "_late") ~ 1,
+                           TRUE ~ 0)) |>
   group_by(added, model, effect, other, interaction_term) |>
   group_modify(\(data, key) {
     available <- SCORES[map_lgl(SCORES, \(score) !all(is.na(data[[score]])))]

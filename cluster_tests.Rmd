@@ -25,7 +25,9 @@ SECTIONS <- tribble(
   "Verb violation at the suffix",           "LAN_verb",
   "Verb violation at the suffix",           "N400_verb",
   "Verb violation at the suffix",           "P600_verb",
+  "Verb violation at the suffix",           "P600_verb_600to800",
   "Verb stress at verb F0",                 "PrAN_verb",
+  "Verb stress at verb F0",                 "PrAN_verb_early",
   "Verb stress at verb F0",                 "PrAN_verb_oxy_cue",
   "Verb stress at verb F0",                 "PrAN_verb_parox_cue",
   "Verb stress at verb F0",                 "PrAN_verb_by_noun_cue",
@@ -33,6 +35,7 @@ SECTIONS <- tribble(
   "Noun violation at verb F0",              "LAN_noun",
   "Noun violation at verb F0",              "N400_noun",
   "Noun violation at verb F0",              "P600_noun",
+  "Noun violation at verb F0",              "P600_noun_600to800",
   "Verb stress at verb F0 during training", "PrAN_training"
 )
 
@@ -85,12 +88,8 @@ sentence <- function(row) {
     sprintf("**%s.** %s did not differ. No electrode passed the cluster threshold.",
             row$comparison, capitalise(pair(row)))
   } else if (row$significant == 1) {
-    result <- if (row$significant_corrected == 1) {
-      sprintf("differed (%s, corrected %s)", p_value(row$p), p_value(row$p_corrected))
-    } else {
-      sprintf("differed before correction (%s) and did not differ after correction (%s)",
-              p_value(row$p), p_value(row$p_corrected))
-    }
+    result <- sprintf("differed (%s, corrected %s)", p_value(row$p),
+                      p_value(row$p_corrected))
     sprintf("**%s.** %s %s. %s. The cluster had %s, with the largest difference at %s and a mean difference of %s µV.",
             row$comparison, capitalise(pair(row)), result, capitalise(statement(row)),
             electrodes(row), row$peak_channel, difference(row))
@@ -107,6 +106,11 @@ plain_p <- function(p) {
   if_else(p < .05, paste0("**", text, "**"), text)
 }
 
+# corrected p value of a table cell
+corrected_p <- function(p) {
+  if_else(p < .001, "<\u00a0.001", str_remove(sprintf("%.3f", p), "^0"))
+}
+
 # the largest cluster of each test of one component
 cluster_table <- function(rows) {
   found  <- rows$direction != "none"
@@ -118,7 +122,7 @@ cluster_table <- function(rows) {
          `Largest difference at` = if_else(found, rows$peak_channel, ""),
          `Mean difference (µV)` = if_else(found, minus(sprintf("%.2f", rows$mean_difference)), ""),
          `*p*` = if_else(found, plain_p(rows$p), ""),
-         `Corrected *p*` = if_else(found, plain_p(rows$p_corrected), "")) |>
+         `Corrected *p*` = if_else(found, corrected_p(rows$p_corrected), "")) |>
     kable(align = "lllcrrr")
 }
 
@@ -143,23 +147,17 @@ summary_list <- function(rows) {
 - The tests follow the EEGLAB group analysis tutorial. The amplitude was averaged over the time window of the component at every electrode, and the two conditions were compared with permutation statistics and cluster correction in FieldTrip, with the default cluster settings of EEGLAB. The tests were run with EEGLAB 2025.1.0 and its Fieldtrip-lite plugin (version 250523) in MATLAB R2024a.
 - Neighbouring electrodes with *p* < `r str_remove(sprintf("%.2f", settings$cluster_threshold), "^0")` formed a cluster. The sum of the *t* values of each cluster was compared with the largest cluster sums of `r settings$permutations` random permutations of the data, with a two-sided significance level of `r str_remove(sprintf("%.2f", settings$alpha), "^0")`. Each test has one *p* value, the *p* value of its largest cluster.
 - Each comparison was tested within each group at the pre test (pre) and at the post test (post), for `r settings$n_L1` first language (L1) speakers and `r settings$n_L2` second language (L2) learners of Spanish. These are the pairwise comparisons of the ANOVAs.
-- The P600 was tested from 500 to 700 ms, and the PrAN to the noun cue from 136 to 200 ms. The Results page reports these two windows and also the 400 to 700 ms and the 136 to 280 ms windows.
+- The P600 was tested from 500 to 700 ms and from 600 to 800 ms, the PrAN to verb stress from 136 to 280 ms and from 136 to 200 ms, and the PrAN to the noun cue from 136 to 200 ms. The Results page reports these windows and also the 400 to 700 ms and the 136 to 280 ms windows.
 - The PrAN to verb stress was also tested separately after an oxytone noun cue and after a paroxytone noun cue, with all six conditions, and the two were compared, as on the Results page.
-- `r settings$tests` tests were run. The *p* values were corrected for the false discovery rate (FDR) over the tests of each component, as the pairwise comparisons of the ANOVAs.
-- Every comparison is reported, including the comparisons in which the two conditions did not differ. Each table gives the largest cluster of each test, and *p* values below .05 are in bold.
+- `r settings$tests` tests were run. Each test is reported with its *p* value and with the *p* value corrected for the false discovery rate (FDR) over the tests of each component, as the pairwise comparisons of the ANOVAs. Two conditions are reported as different when *p* < .05 before correction.
+- Every comparison is reported, including the comparisons in which the two conditions did not differ. Each table gives the largest cluster of each test, and *p* values below .05 before correction are in bold.
 - Each figure shows the difference between the two conditions in the time window for each group and phase. The electrodes of a cluster at *p* < .05 before correction are drawn as large dots.
 - The test tells us that the two conditions differed. It does not tell us exactly which electrodes show the difference. The electrodes listed are where the difference was found.
 
-# Conditions that differed after correction
+# Conditions that differed
 
 ```{r, results="asis"}
-summary_list(filter(clusters, significant_corrected == 1))
-```
-
-# Conditions that differed before correction only
-
-```{r, results="asis"}
-summary_list(filter(clusters, significant == 1, significant_corrected == 0))
+summary_list(filter(clusters, significant == 1))
 ```
 
 ```{r, results="asis"}

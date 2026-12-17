@@ -11,6 +11,8 @@ navbar:
       href: cluster_tests.html
     - text: "Cluster tests over time"
       href: cluster_tests_time.html
+    - text: "Chapter 3 dissertation"
+      href: chapter_3_dissertation.html
 output:
   html_document:
     theme: cosmo

@@ -1,0 +1,666 @@
+---
+title: "Chapter 3 dissertation"
+subtitle: "Native speakers at the pre test"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: false
+    theme: cosmo
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.align = "center", out.width = "100%")
+
+# libraries
+library(tidyverse)
+library(knitr)
+
+# configuration
+NATIVES_DIR <- "~/Desktop/SP26_data/erp_output/natives_pre"
+EXPORT_DIR  <- "~/Kaylee_SP26"
+FIGURE_DIR  <- "figures"
+
+COMPONENTS <- tribble(
+  ~component,             ~section,        ~name,   ~event,           ~window,         ~roi,
+  "LAN_verb",             "suffix",        "LAN",   "Suffix onset",   "225 to 300 ms", "F7, F3, FC5",
+  "N400_verb",            "suffix",        "N400",  "Suffix onset",   "300 to 500 ms", "Cz, CP1, CP2, Pz",
+  "P600_verb",            "suffix",        "P600",  "Suffix onset",   "400 to 700 ms", "Cz, CP1, CP2, Pz",
+  "P600_verb_late",       "suffix",        "P600",  "Suffix onset",   "500 to 700 ms", "Cz, CP1, CP2, Pz",
+  "P600_verb_600to800",   "suffix",        "P600",  "Suffix onset",   "600 to 800 ms", "Cz, CP1, CP2, Pz",
+  "PrAN_verb",            "verb stress",   "PrAN",  "F0 onset in the verb", "136 to 280 ms", "F3, FCz, FC1, Cz",
+  "PrAN_verb_left",       "verb stress",   "PrAN",  "F0 onset in the verb", "136 to 280 ms", "F7, F3, FC5",
+  "PrAN_verb_early",      "verb stress",   "PrAN",  "F0 onset in the verb", "136 to 200 ms", "F3, FCz, FC1, Cz",
+  "PrAN_verb_early_left", "verb stress",   "PrAN",  "F0 onset in the verb", "136 to 200 ms", "F7, F3, FC5",
+  "PrAN_noun",            "noun cue",      "PrAN",  "F0 onset in the noun", "136 to 280 ms", "F3, FCz, FC1, Cz",
+  "PrAN_noun_early",      "noun cue",      "PrAN",  "F0 onset in the noun", "136 to 200 ms", "F3, FCz, FC1, Cz",
+  "PrAN_noun_early_left", "noun cue",      "PrAN",  "F0 onset in the noun", "136 to 200 ms", "F7, F3, FC5",
+  "LAN_noun",             "noun mismatch", "LAN",   "F0 onset in the verb", "225 to 300 ms", "F7, F3, FC5",
+  "N400_noun",            "noun mismatch", "N400",  "F0 onset in the verb", "300 to 500 ms", "Cz, CP1, CP2, Pz",
+  "P600_noun",            "noun mismatch", "P600",  "F0 onset in the verb", "400 to 700 ms", "Cz, CP1, CP2, Pz",
+  "P600_noun_late",       "noun mismatch", "P600",  "F0 onset in the verb", "500 to 700 ms", "Cz, CP1, CP2, Pz",
+  "P600_noun_600to800",   "noun mismatch", "P600",  "F0 onset in the verb", "600 to 800 ms", "Cz, CP1, CP2, Pz")
+
+SECTIONS <- tribble(
+  ~section,        ~comparison,                                        ~first,                ~second,                 ~variable,
+  "suffix",        "Mismatched against matched suffixes",              "Mismatched suffixes", "matched suffixes",      "Verb Match",
+  "verb stress",   "Oxytone against paroxytone verb stems",            "Oxytone stems",       "paroxytone stems",      "Verb Stress",
+  "noun cue",      "Oxytone against paroxytone noun cues",             "Oxytone noun cues",   "paroxytone noun cues",  "Noun Cue",
+  "noun mismatch", "Mismatched against matched noun cues",             "Mismatched noun cues", "matched noun cues",    "Noun Match")
+
+CONDITIONS <- tribble(
+  ~Condition, ~Noun,                    ~`Verb stem`, ~Suffix,   ~Description,
+  "1",        "Before a present verb",  "Paroxytone", "Present", "Every cue matched",
+  "2",        "Before a present verb",  "Oxytone",    "Past",    "Noun mismatch",
+  "3",        "Before a present verb",  "Paroxytone", "Past",    "Suffix mismatch",
+  "4",        "Before a past verb",     "Paroxytone", "Present", "Noun mismatch",
+  "5",        "Before a past verb",     "Oxytone",    "Present", "Suffix mismatch",
+  "6",        "Before a past verb",     "Oxytone",    "Past",    "Every cue matched")
+
+EFFECT_LABELS <- c("verb_stress" = "Verb Stress", "verb_match" = "Verb Match",
+                   "noun_match" = "Noun Match", "splice" = "Noun Cue", ":" = " × ")
+
+SPLIT_COMPONENTS <- tribble(
+  ~component,           ~event,    ~label,
+  "PrAN_verb",          "verb_F0", "136 to 280 ms, centrofrontal electrodes (F3, FCz, FC1, Cz)",
+  "PrAN_verb_left",     "verb_F0", "136 to 280 ms, left anterior electrodes (F7, F3, FC5)",
+  "PrAN_verb_early",      "verb_F0", "136 to 200 ms, centrofrontal electrodes (F3, FCz, FC1, Cz)",
+  "PrAN_verb_early_left", "verb_F0", "136 to 200 ms, left anterior electrodes (F7, F3, FC5)",
+  "LAN_noun",           "verb_F0", "225 to 300 ms, left anterior electrodes (F7, F3, FC5)",
+  "N400_noun",          "verb_F0", "300 to 500 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_noun",          "verb_F0", "400 to 700 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_noun_late",     "verb_F0", "500 to 700 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_noun_600to800", "verb_F0", "600 to 800 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "LAN_verb",           "suffix",  "225 to 300 ms, left anterior electrodes (F7, F3, FC5)",
+  "N400_verb",          "suffix",  "300 to 500 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_verb",          "suffix",  "400 to 700 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_verb_late",     "suffix",  "500 to 700 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)",
+  "P600_verb_600to800", "suffix",  "600 to 800 ms, centroparietal electrodes (Cz, CP1, CP2, Pz)")
+
+SPLIT_COLUMNS <- c("noun paroxytone"   = "Noun mismatch, paroxytone stems (4 − 1)",
+                   "suffix paroxytone" = "Suffix mismatch, paroxytone stems (3 − 1)",
+                   "noun oxytone"      = "Noun mismatch, oxytone stems (2 − 6)",
+                   "suffix oxytone"    = "Suffix mismatch, oxytone stems (5 − 6)")
+
+TIME_TESTS <- tribble(
+  ~contrast,                            ~heading,
+  "verb_violation",                     "Mismatched against matched suffixes, at the suffix",
+  "verb_stress",                        "Oxytone against paroxytone stems, at verb F0",
+  "noun_cue",                           "Oxytone against paroxytone noun cues, at noun F0",
+  "noun_violation",                     "Mismatched against matched noun cues, at verb F0",
+  "noun_mismatch_paroxytone_verb_F0",   "Noun mismatch against every cue matched, paroxytone stems (4 and 1), at verb F0",
+  "suffix_mismatch_paroxytone_verb_F0", "Suffix mismatch against every cue matched, paroxytone stems (3 and 1), at verb F0",
+  "noun_mismatch_oxytone_verb_F0",      "Noun mismatch against every cue matched, oxytone stems (2 and 6), at verb F0",
+  "suffix_mismatch_oxytone_verb_F0",    "Suffix mismatch against every cue matched, oxytone stems (5 and 6), at verb F0",
+  "noun_mismatch_paroxytone_suffix",    "Noun mismatch against every cue matched, paroxytone stems (4 and 1), at the suffix",
+  "suffix_mismatch_paroxytone_suffix",  "Suffix mismatch against every cue matched, paroxytone stems (3 and 1), at the suffix",
+  "noun_mismatch_oxytone_suffix",       "Noun mismatch against every cue matched, oxytone stems (2 and 6), at the suffix",
+  "suffix_mismatch_oxytone_suffix",     "Suffix mismatch against every cue matched, oxytone stems (5 and 6), at the suffix")
+
+# data
+read_results <- function(folder, file) {
+  read_csv(file.path(folder, file), show_col_types = FALSE)
+}
+
+tests           <- read_results(NATIVES_DIR, "natives_pre_tests.csv")
+anova           <- read_results(NATIVES_DIR, "natives_pre_anova.csv")
+overall         <- read_results(NATIVES_DIR, "natives_pre_overall_amplitude.csv")
+six_anova       <- read_results(NATIVES_DIR, "natives_pre_six_anova.csv")
+condition_means <- read_results(NATIVES_DIR, "natives_pre_condition_means.csv")
+split_tests     <- read_results(NATIVES_DIR, "natives_pre_split_tests.csv")
+judgment_means  <- read_results(NATIVES_DIR, "natives_pre_judgment_means.csv")
+judgments       <- read_results(NATIVES_DIR, "natives_pre_judgment_effects.csv")
+
+window_clusters <- read_results(EXPORT_DIR, "sp26_cluster_windows.csv") |>
+  filter(comparison == "L1 at pre", component %in% COMPONENTS$component |
+           component %in% c("PrAN_verb", "PrAN_verb_early", "PrAN_noun"))
+window_settings <- read_results(EXPORT_DIR, "sp26_cluster_windows_settings.csv")
+
+time_clusters <- c("sp26_cluster_tests.csv", "sp26_cluster_conditions.csv") |>
+  map_dfr(\(file) read_results(EXPORT_DIR, file)) |>
+  filter(comparison == "L1, pre", contrast %in% TIME_TESTS$contrast) |>
+  left_join(TIME_TESTS, by = "contrast") |>
+  arrange(match(contrast, TIME_TESTS$contrast), p)
+time_settings <- read_results(EXPORT_DIR, "sp26_cluster_settings.csv")
+
+participants <- tests$participants[1]
+
+# helper functions
+minus <- function(x) str_replace_all(x, "-", "−")
+
+number <- function(x, digits = 2) minus(sprintf(paste0("%.", digits, "f"), x))
+
+interval <- function(lower, upper, digits = 2) {
+  paste0("[", number(lower, digits), ", ", number(upper, digits), "]")
+}
+
+# a p value just below .05 is given with four decimals
+p_text <- function(p) {
+  near <- p < .05 & round(p, 3) >= .05
+  case_when(p < .001 ~ "<\u00a0.001",
+            near ~ str_remove(sprintf("%.4f", floor(p * 1e4) / 1e4), "^0"),
+            TRUE ~ str_remove(sprintf("%.3f", p), "^0"))
+}
+
+p_value <- function(p) {
+  text <- p_text(p)
+  if_else(str_starts(text, "<"), paste("*p*", text), paste("*p* =", text))
+}
+
+# p value of a table cell, in bold below .05
+plain_p <- function(p) if_else(p < .05, paste0("**", p_text(p), "**"), p_text(p))
+
+capitalise <- function(x) paste0(toupper(str_sub(x, 1, 1)), str_sub(x, 2))
+
+label_effect <- function(x) str_replace_all(x, EFFECT_LABELS)
+
+figure <- function(name) include_graphics(file.path(FIGURE_DIR, name))
+
+t_text <- function(row) {
+  minus(sprintf("*t*(%d) = %.2f, %s", row$df, row$t, p_value(row$p)))
+}
+
+# the overall amplitude of both conditions together against zero, the baseline
+overall_sentences <- function(section_name) {
+  parts <- filter(COMPONENTS, section == section_name)
+  for (i in seq_len(nrow(parts))) {
+    row   <- filter(overall, component == parts$component[i])
+    where <- sprintf("From %s at %s", parts$window[i], str_replace_all(parts$roi[i], ", (?=[^,]*$)", ", and "))
+    cat(if (row$p < .05) {
+      sprintf("- %s, the amplitude was more %s than the baseline (*M* = %s µV; %s).\n", where,
+              if (row$mean < 0) "negative" else "positive", number(row$mean), t_text(row))
+    } else {
+      sprintf("- %s, the amplitude did not differ significantly from the baseline (*M* = %s µV; %s).\n",
+              where, number(row$mean), t_text(row))
+    })
+  }
+}
+
+overall_table <- function(section_name) {
+  filter(COMPONENTS, section == section_name) |>
+    left_join(overall, by = "component") |>
+    transmute(Window = window, Electrodes = roi, `Amplitude (µV)` = number(mean),
+              `95% CI` = interval(lower, upper), `*t*` = number(t), df = df,
+              `*d*` = number(d), `*p*` = plain_p(p),
+              `Permutation *p*` = plain_p(p_permutation)) |>
+    kable(align = "llrrrrrrr")
+}
+
+# one sentence for each component of a section
+component_sentences <- function(section_name) {
+  parts  <- filter(COMPONENTS, section == section_name)
+  labels <- filter(SECTIONS, section == section_name)
+  for (i in seq_len(nrow(parts))) {
+    row   <- filter(tests, component == parts$component[i])
+    where <- sprintf("From %s at %s", parts$window[i], str_replace_all(parts$roi[i], ", (?=[^,]*$)", ", and "))
+    cat(if (row$p < .05) {
+      sprintf("- %s, %s produced a more %s amplitude than %s (*M* = %s µV vs. %s µV; %s).\n",
+              where, tolower(labels$first), if (row$estimate > 0) "positive" else "negative",
+              labels$second, number(row$first_mean), number(row$second_mean), t_text(row))
+    } else {
+      sprintf("- %s, the amplitude did not differ significantly between %s and %s (*M* = %s µV vs. %s µV; %s).\n",
+              where, tolower(labels$first), labels$second, number(row$first_mean),
+              number(row$second_mean), t_text(row))
+    })
+  }
+}
+
+component_table <- function(section_name) {
+  parts  <- filter(COMPONENTS, section == section_name)
+  labels <- filter(SECTIONS, section == section_name)
+  table  <- parts |>
+    left_join(tests, by = "component") |>
+    transmute(Window = window, Electrodes = roi,
+              first = number(first_mean), second = number(second_mean),
+              `Difference (µV)` = number(estimate), `95% CI` = interval(lower, upper),
+              `*t*` = number(t), df = df, `*d*` = number(d), `*p*` = plain_p(p),
+              `Permutation *p*` = plain_p(p_permutation))
+  names(table)[3] <- paste(str_remove(labels$first, " \\w+$| noun cues$"), "(µV)")
+  names(table)[4] <- paste(capitalise(str_remove(labels$second, " \\w+$| noun cues$")), "(µV)")
+  kable(table, align = "llrrrrrrrrr")
+}
+
+anova_table <- function(rows) {
+  rows |>
+    transmute(Component = paste(COMPONENTS$name[match(str_remove(model, "_six$"), COMPONENTS$component)],
+                                COMPONENTS$window[match(str_remove(model, "_six$"), COMPONENTS$component)],
+                                COMPONENTS$roi[match(str_remove(model, "_six$"), COMPONENTS$component)],
+                                sep = ", "),
+              Effect = label_effect(effect), df = paste(df1, df2, sep = ", "),
+              `*F*` = sprintf("%.2f", F), `*p*` = plain_p(p),
+              `η~p~^2^` = str_remove(sprintf("%.2f", pes), "^0")) |>
+    kable(align = "lllrrr")
+}
+
+# tense judgments
+judgment_effect <- function(model_name, term_name) {
+  row    <- filter(judgments, model == model_name, term == term_name)
+  letter <- if (str_starts(model_name, "rt")) "t" else "z"
+  minus(sprintf("β = %.3f, *SE* = %.3f, *%s* = %.2f, %s", row$estimate, row$se, letter,
+                row$statistic, p_value(row$p)))
+}
+
+judgment_sentence <- function(cue_name) {
+  things <- if (cue_name == "verb") "suffixes" else "noun cues"
+  means  <- filter(judgment_means, cue == cue_name)
+  value  <- function(match_name, column) means[[column]][means$match == match_name]
+  rt     <- filter(judgments, model == paste0("rt_", cue_name), term == "match")
+  acc    <- filter(judgments, model == paste0("accuracy_", cue_name), term == "match")
+  cat(sprintf("- Reaction times were %s for mismatched than for matched %s (*M* = %.0f ms vs. %.0f ms; %s).\n",
+              if (rt$p >= .05) "not significantly different" else if (rt$estimate > 0) "longer" else "shorter",
+              things, value("Mismatch", "rt_mean"), value("Match", "rt_mean"),
+              judgment_effect(paste0("rt_", cue_name), "match")))
+  cat(sprintf("- Accuracy was %s for mismatched than for matched %s (*M* = %.1f%% vs. %.1f%%; %s).\n",
+              if (acc$p >= .05) "not significantly different" else if (acc$estimate > 0) "higher" else "lower",
+              things, value("Mismatch", "accuracy_mean"), value("Match", "accuracy_mean"),
+              judgment_effect(paste0("accuracy_", cue_name), "match")))
+}
+
+judgment_table <- function() {
+  judgment_means |>
+    arrange(desc(cue), match) |>
+    transmute(Cue = if_else(cue == "verb", "Suffix", "Noun cue"),
+              Sentences = if_else(match == "Match", "Matched", "Mismatched"),
+              `Accuracy (%)` = sprintf("%.1f", accuracy_mean), `SD` = sprintf("%.1f", accuracy_sd),
+              `Reaction time (ms)` = sprintf("%.0f", rt_mean), `SD ` = sprintf("%.0f", rt_sd)) |>
+    kable(align = "llrrrr")
+}
+
+judgment_model_table <- function() {
+  labels <- c(rt_verb = "Reaction time, suffix", rt_noun = "Reaction time, noun cue",
+              accuracy_verb = "Accuracy, suffix", accuracy_noun = "Accuracy, noun cue")
+  terms  <- c("match:accuracy" = "Match × Accuracy", match = "Match", accuracy = "Accuracy")
+  judgments |>
+    filter(term != "(Intercept)") |>
+    transmute(Model = labels[model], Effect = str_replace_all(term, terms),
+              `β` = number(estimate, 3), SE = sprintf("%.3f", se),
+              `95% CI` = interval(estimate - 1.96 * se, estimate + 1.96 * se, 3),
+              `*t* or *z*` = number(statistic), `*p*` = plain_p(p)) |>
+    kable(align = "llrrrrr")
+}
+
+# each mismatch type against the sentence with every cue matched
+split_table <- function(event_name) {
+  split_tests |>
+    inner_join(select(filter(SPLIT_COMPONENTS, event == event_name), component, label),
+               by = "component") |>
+    mutate(column = SPLIT_COLUMNS[paste(mismatch, verb_stress)],
+           cell = sprintf("%s (%s)", number(estimate), plain_p(p))) |>
+    arrange(match(component, SPLIT_COMPONENTS$component)) |>
+    select(`Window and electrodes` = label, column, cell) |>
+    pivot_wider(names_from = column, values_from = cell) |>
+    select(`Window and electrodes`, all_of(unname(SPLIT_COLUMNS))) |>
+    kable(align = "lrrrr")
+}
+
+split_list <- function(event_name) {
+  found <- split_tests |>
+    inner_join(select(filter(SPLIT_COMPONENTS, event == event_name), component, label),
+               by = "component") |>
+    filter(p < .05) |>
+    arrange(match(component, SPLIT_COMPONENTS$component))
+  if (nrow(found) == 0) return(cat("- No comparison was significant.\n"))
+  for (i in seq_len(nrow(found))) {
+    row <- found[i, ]
+    cat(sprintf("- %s, %s stems. The %s mismatch produced a more %s amplitude than the sentence with every cue matched (*M* = %s µV vs. %s µV; %s).\n",
+                capitalise(row$label), row$verb_stress, row$mismatch,
+                if (row$estimate > 0) "positive" else "negative",
+                number(row$first_mean), number(row$second_mean), t_text(row)))
+  }
+}
+
+six_means_table <- function(names) {
+  condition_means |>
+    filter(component %in% names) |>
+    mutate(label = SPLIT_COMPONENTS$label[match(component, SPLIT_COMPONENTS$component)],
+           condition = match(cond, letters)) |>
+    arrange(match(component, SPLIT_COMPONENTS$component), condition) |>
+    transmute(`Window and electrodes` = label, condition = paste("Condition", condition),
+              mean = number(mean)) |>
+    pivot_wider(names_from = condition, values_from = mean) |>
+    kable(align = "lrrrrrr")
+}
+
+# cluster tests
+statement <- function(row) sprintf("%s %s than %s", capitalise(row$first), row$direction, row$second)
+
+window_cluster_table <- function() {
+  rows  <- window_clusters |>
+    arrange(match(component, c("LAN_verb", "N400_verb", "P600_verb", "P600_verb_600to800",
+                               "PrAN_verb", "PrAN_verb_early", "PrAN_noun", "LAN_noun", "N400_noun",
+                               "P600_noun", "P600_noun_600to800")))
+  found <- rows$direction != "none"
+  tibble(Comparison = rows$section, Window = rows$heading,
+         `Largest cluster` = if_else(found, map_chr(seq_len(nrow(rows)), \(i) statement(rows[i, ])),
+                                     "No electrode passed the cluster threshold"),
+         Electrodes = if_else(found, paste0(rows$n_channels, " (", str_replace_all(rows$channels, " ", ", "), ")"), ""),
+         `Mean difference (µV)` = if_else(found, number(rows$mean_difference), ""),
+         `*p*` = if_else(found, plain_p(rows$p), "")) |>
+    kable(align = "llllrr")
+}
+
+time_cluster_table <- function() {
+  rows <- time_clusters |>
+    group_by(contrast) |>
+    filter(row_number() == 1 | p < .05) |>
+    ungroup()
+  tibble(Comparison = rows$heading,
+         Cluster = map_chr(seq_len(nrow(rows)), \(i) statement(rows[i, ])),
+         `Time (ms)` = sprintf("%d to %d", rows$start_ms, rows$end_ms),
+         Electrodes = rows$n_channels,
+         `Largest difference at` = sprintf("%s, %d ms", rows$peak_channel, rows$peak_ms),
+         `Mean difference (µV)` = number(rows$mean_difference),
+         `*p*` = plain_p(rows$p)) |>
+    kable(align = "lllrlrr")
+}
+
+time_cluster_list <- function() {
+  found <- filter(time_clusters, p < .05)
+  if (nrow(found) == 0) return(cat("- No comparison differed.\n"))
+  for (i in seq_len(nrow(found))) {
+    row <- found[i, ]
+    cat(sprintf("- %s. %s from %d to %d ms (%s), at %d electrodes, with the largest difference at %s at %d ms and a mean difference of %s µV.\n",
+                row$heading, statement(row), row$start_ms, row$end_ms, p_value(row$p),
+                row$n_channels, row$peak_channel, row$peak_ms, number(row$mean_difference)))
+  }
+}
+
+summary_list <- function() {
+  found <- tests |>
+    filter(p < .05) |>
+    left_join(COMPONENTS, by = "component") |>
+    left_join(SECTIONS, by = "section")
+  if (nrow(found) == 0) cat("- No comparison at the regions was significant.\n")
+  for (i in seq_len(nrow(found))) {
+    row <- found[i, ]
+    cat(sprintf("- **%s, %s, %s.** %s produced a more %s amplitude than %s (%s µV, %s).\n",
+                row$name, row$window, row$roi, row$first.y,
+                if (row$estimate > 0) "positive" else "negative", row$second.y,
+                number(row$estimate), t_text(row)))
+  }
+}
+```
+
+# Purpose of this page
+
+- This page has every analysis of the native speakers at the pre test in one place. The pre test was run before the training, so the results show how native speakers of Spanish process the sentences without training.
+- The same analyses for both groups at the pre test and at the post test are on the [Results](eeg_study_results.html), [Cluster tests](cluster_tests.html), and [Cluster tests over time](cluster_tests_time.html) pages.
+
+# Summary of significant results
+
+**Tense judgments**
+
+```{r, results="asis"}
+judgment_sentence("verb")
+judgment_sentence("noun")
+```
+
+**Overall negativity in the PrAN window, both stems together**
+
+```{r, results="asis"}
+overall_sentences("verb stress")
+```
+
+**Event-related potentials (ERPs) at the regions, one condition against the other**
+
+```{r, results="asis"}
+summary_list()
+```
+
+**Each mismatch type against the sentence with every cue matched, at the suffix**
+
+```{r, results="asis"}
+split_list("suffix")
+```
+
+**Cluster-based permutation tests over time**
+
+```{r, results="asis"}
+time_cluster_list()
+```
+
+# Participants and design
+
+- The analysis included `r participants` native speakers of Spanish with ERP data at the pre test.
+- Participants heard sentences such as *El dueño busca la llave* (present, paroxytone verb) and *El dueño buscó la llave* (past, oxytone verb) and judged the tense of the verb.
+- Each sentence had six conditions, made by splicing the recordings of the present and the past sentence. The noun came from the recording of the present or the past sentence, and the suffix matched or mismatched the stress of the verb stem.
+
+```{r}
+kable(CONDITIONS, align = "lllll")
+```
+
+# Analysis
+
+**Measures**
+
+- Mean ERP amplitudes were measured after the fundamental frequency (F0) onset in the noun, the F0 onset in the verb, and the suffix onset, with a baseline of 200 ms before each event.
+- The table gives the window and the electrodes of each measure. PrAN is the pre-activation negativity and LAN is the left anterior negativity.
+- Reaction times were calculated from suffix onset, and reaction times between 200 and 5000 ms were analysed.
+
+```{r}
+COMPONENTS |>
+  left_join(SECTIONS, by = "section") |>
+  transmute(Comparison = comparison, Measure = name, Event = event, Window = window,
+            Electrodes = roi) |>
+  kable(align = "lllll")
+```
+
+**Statistical analysis**
+
+- For the PrAN, the first test is the overall negativity. The mean amplitude of both conditions together was compared with zero, the mean of the baseline, with a one-sample *t* test.
+- The two conditions of each comparison were compared with a paired *t* test on the mean amplitude of each participant. The effect size is Cohen's *d* for paired data, the mean difference divided by the standard deviation of the differences.
+- Each comparison was also tested with a permutation test, in which the sign of each participant's difference was changed at random 10,000 times.
+- The comparisons with a second variable were also analysed with a repeated measures analysis of variance (ANOVA). The second variable is Verb Stress for the suffix and the noun mismatch, and Noun Match for the verb stress. All ANOVA effects are in the last table.
+- Each mismatch type was also compared with the sentence in which every cue matched, separately for paroxytone and oxytone stems, with paired *t* tests.
+- The same comparisons were tested with cluster-based permutation tests over all `r window_settings$electrodes` electrodes, in the window of each measure and at every time point from `r time_settings$start_ms` to `r time_settings$end_ms` ms after the event.
+- Reaction times were log-transformed (base 10) and analysed with linear mixed-effects models with Match, Accuracy, and their interaction as fixed effects. Accuracy was analysed with logistic mixed-effects models with Match as a fixed effect. Match and Accuracy were coded −0.5 and 0.5, and Participant and Item were random intercepts.
+- Effects with *p* < .05 are reported as significant, and the *p* values are not corrected for multiple comparisons. *p* values below .05 are in bold in the tables. The 95% confidence intervals (CIs) are for the difference between the two conditions.
+- The analyses were run in R `r getRversion()` with afex `r packageVersion("afex")`, lme4 `r packageVersion("lme4")`, and lmerTest `r packageVersion("lmerTest")`. The cluster tests were run with EEGLAB 2025.1.0 and its Fieldtrip-lite plugin in MATLAB R2024a.
+
+# Tense judgments
+
+**Suffix**
+
+```{r, results="asis"}
+judgment_sentence("verb")
+```
+
+**Noun cue**
+
+```{r, results="asis"}
+judgment_sentence("noun")
+```
+
+```{r}
+judgment_table()
+```
+
+```{r}
+judgment_model_table()
+```
+
+- β is in log10 units for reaction time and in log odds for accuracy. The 95% CI is β ± 1.96 *SE*. `r if (any(judgments$singular)) "The accuracy model of the noun cue had a singular fit, because the variance of one random intercept was estimated as zero." else ""`
+
+# ERP results
+
+## Mismatched against matched suffixes
+
+```{r}
+figure("chapter3_suffix_mismatch.png")
+```
+
+- The figure shows the mean of the `r participants` participants at F3 and at Pz, with negative plotted up. Time zero is the suffix onset. The grey area is the LAN window at F3 and the 500 to 700 ms window at Pz.
+
+```{r, results="asis"}
+component_sentences("suffix")
+```
+
+```{r}
+component_table("suffix")
+```
+
+## Oxytone against paroxytone verb stems
+
+```{r}
+figure("chapter3_verb_stress.png")
+```
+
+- The figure shows F3 and FC5. Time zero is the F0 onset in the verb, and the grey area is the PrAN window. The four conditions with a matched suffix are included (conditions 1, 2, 4, and 6), so the noun is balanced over the two stems.
+- The suffix begins about 160 ms after the F0 onset in the verb, so the last part of the 136 to 280 ms window includes the suffix. The 136 to 200 ms window ends shortly after the suffix begins.
+
+**Overall negativity, both stems together**
+
+- The PrAN is first a negativity after the cue for both stress patterns. The mean amplitude of oxytone and paroxytone stems together was compared with zero, the mean of the 200 ms baseline, with a one-sample *t* test.
+
+```{r, results="asis"}
+overall_sentences("verb stress")
+```
+
+```{r}
+overall_table("verb stress")
+```
+
+**Oxytone against paroxytone stems**
+
+```{r, results="asis"}
+component_sentences("verb stress")
+```
+
+```{r}
+component_table("verb stress")
+```
+
+**Noun cue and verb stress with all six conditions**
+
+- The amplitude in the PrAN window at the verb was also analysed with Noun Cue and Verb Stress and all six conditions.
+
+```{r}
+anova_table(six_anova)
+```
+
+## Oxytone against paroxytone noun cues
+
+```{r}
+figure("chapter3_noun_cue.png")
+```
+
+- The figure shows F3. Time zero is the F0 onset in the noun, and the grey area is the 136 to 280 ms window. An oxytone noun cue is a noun from the recording of the past sentence.
+
+**Overall negativity, both noun cues together**
+
+```{r, results="asis"}
+overall_sentences("noun cue")
+```
+
+```{r}
+overall_table("noun cue")
+```
+
+**Oxytone against paroxytone noun cues**
+
+```{r, results="asis"}
+component_sentences("noun cue")
+```
+
+```{r}
+component_table("noun cue")
+```
+
+## Mismatched against matched noun cues
+
+```{r}
+figure("chapter3_noun_mismatch.png")
+```
+
+- The figure shows F7 and Pz. Time zero is the F0 onset in the verb. A mismatched noun cue is a noun from the recording of the other tense, with a matched suffix (conditions 2 and 4).
+
+```{r, results="asis"}
+component_sentences("noun mismatch")
+```
+
+```{r}
+component_table("noun mismatch")
+```
+
+## Each mismatch type against the sentence with every cue matched
+
+- Each mismatch was compared with the sentence in which every cue matched and that has the same verb stem (condition 1 for paroxytone stems, condition 6 for oxytone stems).
+- The mismatched suffix is a past suffix after a paroxytone stem and a present suffix after an oxytone stem, so the two suffix comparisons also differ in the suffix that was heard.
+- Each cell gives the mismatch minus the matched sentence in µV, with the *p* value of a paired *t* test in parentheses.
+
+**Paroxytone stems, at the suffix**
+
+```{r}
+figure("chapter3_split_paroxytone.png")
+```
+
+**Oxytone stems, at the suffix**
+
+```{r}
+figure("chapter3_split_oxytone.png")
+```
+
+**At the suffix**
+
+```{r, results="asis"}
+split_list("suffix")
+```
+
+```{r}
+split_table("suffix")
+```
+
+**At the F0 onset in the verb**
+
+- Before the suffix, the sentence with a mismatched suffix and the sentence with every cue matched are the same recording.
+
+```{r, results="asis"}
+split_list("verb_F0")
+```
+
+```{r}
+split_table("verb_F0")
+```
+
+**Mean amplitude of each condition (µV)**
+
+```{r}
+six_means_table(SPLIT_COMPONENTS$component)
+```
+
+# Cluster-based permutation tests
+
+## In the window of each measure
+
+- The amplitude was averaged over the window at every electrode, and the two conditions were compared over all `r window_settings$electrodes` electrodes with `r window_settings$permutations` permutations. Each test has one *p* value, the *p* value of its largest cluster.
+- The P600 was tested from 500 to 700 ms and from 600 to 800 ms, and the PrAN to the noun cue from 136 to 200 ms.
+
+```{r}
+window_cluster_table()
+```
+
+## Over time
+
+- Each test covers every time point from `r time_settings$start_ms` to `r time_settings$end_ms` ms after the event at all electrodes, with `r time_settings$permutations` permutations. The table gives the largest cluster of each test and any other cluster at *p* < .05.
+- The test tells us that the two conditions differed. It does not tell us exactly which electrodes or time points show the difference. The electrodes and times listed are where the difference was found.
+
+```{r, results="asis"}
+time_cluster_list()
+```
+
+```{r}
+time_cluster_table()
+```
+
+```{r, results="asis"}
+for (file in na.omit(filter(time_clusters, p < .05)$figure)) {
+  cat("![](", file.path(FIGURE_DIR, file), ")\n\n", sep = "")
+}
+```
+
+# All ANOVA effects
+
+```{r}
+anova_table(bind_rows(anova, six_anova))
+```

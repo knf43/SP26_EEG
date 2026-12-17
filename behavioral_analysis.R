@@ -128,14 +128,18 @@ estimated_means <- function(model, label, effect, by) {
 }
 
 followup <- function(model, label, effect, by) {
-  emmeans(model, as.formula(paste("~", effect, "|", paste(by, collapse = " * "))),
-          weights = "proportional") |>
-    pairs(reverse = TRUE) |>
-    summary(by = NULL, adjust = "fdr") |>
+  contrasts <- emmeans(model, as.formula(paste("~", effect, "|",
+                                               paste(by, collapse = " * "))),
+                       weights = "proportional") |>
+    pairs(reverse = TRUE)
+  uncorrected <- summary(contrasts, by = NULL, adjust = "none")$p.value
+
+  summary(contrasts, by = NULL, adjust = "fdr") |>
     as_tibble() |>
     transmute(model = label, across(all_of(by)), contrast,
               estimate = round(estimate, 4), se = round(SE, 4),
-              z = round(z.ratio, 2), p = round(p.value, 4))
+              z = round(z.ratio, 2), p = round(p.value, 4),
+              p_uncorrected = round(uncorrected, 4))
 }
 
 describe <- function(data, by) {

@@ -63,6 +63,12 @@ MODELS <- list(
   PrAN_verb_left = list(conditions = NOUN_CONDITIONS,
                         within = c("phase", "verb_stress", "noun_match"),
                         effect = "verb_stress"),
+  PrAN_verb_early = list(conditions = NOUN_CONDITIONS,
+                         within = c("phase", "verb_stress", "noun_match"),
+                         effect = "verb_stress"),
+  PrAN_verb_early_left = list(conditions = NOUN_CONDITIONS,
+                              within = c("phase", "verb_stress", "noun_match"),
+                              effect = "verb_stress"),
   LAN_noun  = list(conditions = NOUN_CONDITIONS,
                    within = c("phase", "verb_stress", "noun_match"),
                    effect = "noun_match"),
@@ -86,7 +92,13 @@ MODELS <- list(
                    effect = "verb_match"),
   P600_verb_late = list(conditions = VERB_CONDITIONS,
                         within = c("phase", "verb_stress", "verb_match"),
-                        effect = "verb_match")
+                        effect = "verb_match"),
+  P600_noun_600to800 = list(conditions = NOUN_CONDITIONS,
+                            within = c("phase", "verb_stress", "noun_match"),
+                            effect = "noun_match"),
+  P600_verb_600to800 = list(conditions = VERB_CONDITIONS,
+                            within = c("phase", "verb_stress", "verb_match"),
+                            effect = "verb_match")
 )
 
 # helper functions
@@ -128,15 +140,23 @@ followup <- function(fit, label, effect, by) {
                                              paste(by, collapse = " * "))),
                        model = "multivariate") |>
     pairs(reverse = TRUE)
-  interval <- confint(contrasts, adjust = "none")
+  interval    <- confint(contrasts, adjust = "none")
+  uncorrected <- summary(contrasts, by = NULL, adjust = "none")$p.value
 
   summary(contrasts, by = NULL, adjust = "fdr") |>
     as_tibble() |>
-    mutate(lower = interval$lower.CL, upper = interval$upper.CL) |>
+    mutate(lower = interval$lower.CL, upper = interval$upper.CL,
+           p_uncorrected = round(uncorrected, 4)) |>
     mutate(across(c(estimate, SE, t.ratio, lower, upper), \(x) round(x, 2)),
            p.value = round(p.value, 4)) |>
     rename(time = all_of(by[2])) |>
     mutate(model = label, time = as.character(time), .before = 1)
+}
+
+uncorrected_and_fdr <- function(contrasts) {
+  summary(contrasts, by = NULL, adjust = "fdr") |>
+    as_tibble() |>
+    mutate(p_uncorrected = summary(contrasts, by = NULL, adjust = "none")$p.value)
 }
 
 # cell means
@@ -177,16 +197,36 @@ training_anova    <- anova_table(training_fit, "PrAN_training")
 training_followup <- followup(training_fit, "PrAN_training", "verb_stress",
                               c("group", "block"))
 
+# overall amplitude in the pran windows against zero, the baseline
+PRAN_COMPONENTS <- str_subset(names(MODELS), "^PrAN")
+
+overall_amplitude <- map_dfr(PRAN_COMPONENTS, \(name) {
+  prepost_means[[name]] |>
+    group_by(participant, group, phase) |>
+    summarise(amplitude = mean(amplitude), .groups = "drop") |>
+    group_by(group, time = as.character(phase)) |>
+    summarise(test = list(t.test(amplitude)), .groups = "drop") |>
+    mutate(model = name,
+           mean = map_dbl(test, \(x) unname(x$estimate)),
+           lower = map_dbl(test, \(x) x$conf.int[1]),
+           upper = map_dbl(test, \(x) x$conf.int[2]),
+           t = map_dbl(test, \(x) unname(x$statistic)),
+           df = map_dbl(test, \(x) unname(x$parameter)),
+           p_uncorrected = map_dbl(test, "p.value"),
+           p = p.adjust(p_uncorrected, method = "fdr")) |>
+    select(model, group, time, mean, lower, upper, t, df, p, p_uncorrected)
+})
+
 # verb stress by noun match
 stress_by_noun <- map_dfr(c("PrAN_verb", "PrAN_verb_left"), \(name) {
   emmeans(prepost_fits[[name]], ~ verb_stress | group * phase * noun_match,
           model = "multivariate") |>
     pairs(reverse = TRUE) |>
-    summary(by = NULL, adjust = "fdr") |>
-    as_tibble() |>
+    uncorrected_and_fdr() |>
     transmute(model = name, group, time = as.character(phase), noun_match,
               estimate = round(estimate, 2), se = round(SE, 2),
-              t = round(t.ratio, 2), p = round(p.value, 4))
+              t = round(t.ratio, 2), p = round(p.value, 4),
+              p_uncorrected = round(p_uncorrected, 4))
 })
 
 # verb stress by noun cue, all six conditions
@@ -209,12 +249,12 @@ stress_by_cue <- imap(cue_fits, \(fit, name) {
   emmeans(fit, ~ verb_stress | group * phase * splice,
           model = "multivariate") |>
     pairs(reverse = TRUE) |>
-    summary(by = NULL, adjust = "fdr") |>
-    as_tibble() |>
+    uncorrected_and_fdr() |>
     transmute(model = name, group, time = as.character(phase),
               noun_cue = if_else(splice == "a", "paroxytone", "oxytone"),
               estimate = round(estimate, 2), se = round(SE, 2),
-              t = round(t.ratio, 2), p = round(p.value, 4))
+              t = round(t.ratio, 2), p = round(p.value, 4),
+              p_uncorrected = round(p_uncorrected, 4))
 }) |>
   bind_rows()
 
@@ -225,11 +265,11 @@ phase_by_stress <- map_dfr(c("PrAN_verb", "PrAN_verb_left"), \(name) {
   emmeans(prepost_fits[[name]], ~ phase | group * verb_stress,
           model = "multivariate") |>
     pairs(reverse = TRUE) |>
-    summary(by = NULL, adjust = "fdr") |>
-    as_tibble() |>
+    uncorrected_and_fdr() |>
     transmute(model = name, group, verb_stress,
               estimate = round(estimate, 2), se = round(SE, 2),
-              t = round(t.ratio, 2), p = round(p.value, 4))
+              t = round(t.ratio, 2), p = round(p.value, 4),
+              p_uncorrected = round(p_uncorrected, 4))
 })
 
 # late amplitude and reaction time in training
@@ -249,11 +289,11 @@ late_anova <- anova_table(late_fit, "late_training")
 
 late_followup <- emmeans(late_fit, ~ verb_stress | group, model = "multivariate") |>
   pairs(reverse = TRUE) |>
-  summary(by = NULL, adjust = "fdr") |>
-  as_tibble() |>
+  uncorrected_and_fdr() |>
   transmute(model = "late_training", group,
             estimate = round(estimate, 2), se = round(SE, 2),
-            t = round(t.ratio, 2), p = round(p.value, 4))
+            t = round(t.ratio, 2), p = round(p.value, 4),
+            p_uncorrected = round(p_uncorrected, 4))
 
 late_rt_model <- lmer(amplitude ~ group_c * verb_stress_c * log_rt +
                         (1 | participant) + (1 | item),
@@ -324,6 +364,7 @@ write_csv(cue_anova,      path(ANOVA_DIR, "anova_noun_cue_table.csv"))
 write_csv(stress_by_cue,  path(ANOVA_DIR, "anova_stress_by_noun_cue.csv"))
 write_csv(cue_means_all,  path(ANOVA_DIR, "anova_noun_cue_cell_means.csv"))
 write_csv(phase_by_stress, path(ANOVA_DIR, "anova_phase_by_stress.csv"))
+write_csv(overall_amplitude, path(ANOVA_DIR, "anova_overall_amplitude.csv"))
 write_csv(late_anova,      path(ANOVA_DIR, "late_training_anova.csv"))
 write_csv(late_followup,   path(ANOVA_DIR, "late_training_followup.csv"))
 write_csv(late_rt_effects, path(ANOVA_DIR, "late_training_rt_model.csv"))
