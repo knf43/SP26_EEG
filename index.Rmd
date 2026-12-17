@@ -20,7 +20,9 @@ beh <- purrr::map_dfr(psy, \(f)
   mutate(participant = suppressWarnings(as.integer(participant))) |>
   filter(!is.na(participant)) |>          # psychopy leaves some rows blank
   distinct(participant) |>
-  mutate(group = if_else(participant < 200, "L1", "L2"))
+  filter(participant != 202) |>            # not in the analysis
+  # 102 has an L1 number and is an L2 learner
+  mutate(group = if_else(participant < 200 & participant != 102, "L1", "L2"))
 
 erp <- readr::read_csv("~/Kaylee_SP26/sp26_waveforms_event.csv",
                        col_select = c("participant", "group"),
@@ -35,7 +37,7 @@ np <- function(d, g = NULL) {
 
 # Native and non-native prediction of word endings: Evidence from EEG
 
-`r np(beh)` participants (`r np(beh, 'L1')` L1 Spanish speakers, `r np(beh, 'L2')` L2 learners) completed a three-phase Spanish stress-suffix association task in PsychoPy: pre-test (360 trials), training (120 trials with feedback), and post-test (360 trials). On each trial participants heard a spoken sentence and selected *PRESENTE* or *PASADO*.
+The analyses include `r np(beh)` participants (`r np(beh, 'L1')` L1 Spanish speakers, `r np(beh, 'L2')` L2 learners), who completed a three-phase Spanish stress-suffix association task in PsychoPy: pre-test (360 trials), training (120 trials with feedback), and post-test (360 trials). On each trial participants heard a spoken sentence and selected *PRESENTE* or *PASADO*.
 
 There were six conditions in the pre- and post-test stimuli, varying in verb stress (paroxytone, oxytone), noun match (Match, Mismatch), and verb match (Match, Mismatch). There were two conditions in the training stimuli, paroxytone and oxytone, with no violations. EEG was recorded continuously and epoched at noun F0, verb F0, and suffix onset.
 
@@ -60,7 +62,6 @@ knitr::include_graphics("figures/stimulus_f0_contours.png")
 
 | | Total | L1 Spanish | L2 learners |
 |---|---|---|---|
-| Tested | `r np(beh)` | `r np(beh, 'L1')` | `r np(beh, 'L2')` |
 | Behavioural analysis | `r np(beh)` | `r np(beh, 'L1')` | `r np(beh, 'L2')` |
 | ERP analysis | `r np(erp)` | `r np(erp, 'L1')` | `r np(erp, 'L2')` |
 

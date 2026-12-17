@@ -668,8 +668,8 @@ figure("behavioral_training_rt.png")
 
 - Accuracy increased across training in the L1 group and changed little in the L2 group (Trial Number, `r fixed("accuracy_training", "trial_scaled")`; Group × Trial Number, `r fixed("accuracy_training", "groupL2:trial_scaled")`).
 - Reaction times decreased across training (Trial Number, `r fixed("rt_training", "trial_scaled")`), and the decrease did not differ between the groups (Group × Trial Number, `r fixed("rt_training", "groupL2:trial_scaled")`).
-- L1 participants were more accurate for oxytone than for paroxytone stems, and L2 participants were similarly accurate for both (Verb Stress, `r fixed("accuracy_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("accuracy_training", "groupL2:verb_stressoxytone")`).
-- L1 participants responded faster to oxytone than to paroxytone stems, and L2 participants responded similarly fast to both (Verb Stress, `r fixed("rt_training", "verb_stressoxytone")`; Group × Verb Stress, `r fixed("rt_training", "groupL2:verb_stressoxytone")`).
+- Accuracy was higher for oxytone than for paroxytone stems (Verb Stress, `r fixed("accuracy_training", "verb_stressoxytone")`). Numerically, the difference was larger in the L1 group than in the L2 group, and the difference between the groups was not significant (Group × Verb Stress, `r fixed("accuracy_training", "groupL2:verb_stressoxytone")`).
+- L1 participants responded numerically faster to oxytone than to paroxytone stems, and the difference was not significant (Verb Stress, `r fixed("rt_training", "verb_stressoxytone")`). The difference between oxytone and paroxytone stems was larger in the L1 group than in the L2 group, where reaction times were similar for both (Group × Verb Stress, `r fixed("rt_training", "groupL2:verb_stressoxytone")`).
 
 ```{r}
 training_table()
@@ -900,6 +900,7 @@ figure("erp_matlab_PrAN_noun_early_F3.png")
 - The waveform is shown at F3, which is in both ROIs. The large dots in the topographies are the centrofrontal electrodes (F3, FCz, FC1, and Cz).
 - At the left anterior electrodes (F7, F3, and FC5), oxytone noun cues produced a more negative amplitude than paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early_left", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early_left", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early_left", "splice")`). The difference did not vary with Group or Phase (`r smallest_p("PrAN_noun_early_left", with_group_and_phase("splice"))`), and no pairwise comparison was significant after FDR correction.
 - At the centrofrontal electrodes, the amplitude did not differ between oxytone and paroxytone noun cues (*M* = `r level_mean("PrAN_noun_early", "splice", "c")` µV vs. `r level_mean("PrAN_noun_early", "splice", "a")` µV; Noun Cue, `r anova_result("PrAN_noun_early", "splice")`), and the difference did not vary with Group or Phase (`r smallest_p("PrAN_noun_early", with_group_and_phase("splice"))`).
+- At the centrofrontal electrodes, the overall amplitude was less negative at post than at pre (*M* = `r level_mean("PrAN_noun_early", "phase", "post")` µV vs. `r level_mean("PrAN_noun_early", "phase", "pre")` µV; Phase, `r anova_result("PrAN_noun_early", "phase")`).
 
 ```{r}
 comparison_table(c("PrAN_noun_early_left", "PrAN_noun_early"),
@@ -975,7 +976,7 @@ figure("erp_matlab_P600_noun_late_Pz.png")
 ```
 
 - The amplitude did not differ between mismatched and matched noun cues (*M* = `r level_mean("P600_noun_late", "noun_match", "Mismatch")` µV vs. `r level_mean("P600_noun_late", "noun_match", "Match")` µV; Noun Match, `r anova_result("P600_noun_late", "noun_match")`), and the difference did not vary with Group or Phase (`r smallest_p("P600_noun_late", with_group_and_phase("noun_match"))`).
-- Oxytone verbs produced a more positive amplitude than paroxytone verbs (*M* = `r level_mean("P600_noun_late", "verb_stress", "oxytone")` µV vs. `r level_mean("P600_noun_late", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("P600_noun_late", "verb_stress")`). In these four conditions the oxytone verbs have a past suffix and the paroxytone verbs have a present suffix, and this window is after the suffix onset.
+- Oxytone verbs produced a numerically more positive amplitude than paroxytone verbs, and the difference was not significant (*M* = `r level_mean("P600_noun_late", "verb_stress", "oxytone")` µV vs. `r level_mean("P600_noun_late", "verb_stress", "paroxytone")` µV; Verb Stress, `r anova_result("P600_noun_late", "verb_stress")`). In these four conditions the oxytone verbs have a past suffix and the paroxytone verbs have a present suffix, and this window is after the suffix onset.
 
 ```{r}
 comparison_table("P600_noun_late")
@@ -1006,7 +1007,7 @@ late_table()
 ```
 
 - The amplitude of each trial was analysed with Group, Verb Stress, and log-transformed Reaction Time as fixed effects and Participant and Item as random effects.
-- The amplitude was more negative in trials with longer reaction times (Reaction Time, `r late_fixed("log_rt")`).
+- The amplitude was numerically more negative in trials with longer reaction times, and the relation was not significant (Reaction Time, `r late_fixed("log_rt")`).
 - The relation was significant in the L2 group (`r late_slope("L2")`) and not in the L1 group (`r late_slope("L1")`), and the difference between the groups was not significant (Group × Reaction Time, `r late_fixed("group_c:log_rt")`).
 - The relation did not differ between oxytone and paroxytone stems (Verb Stress × Reaction Time, `r late_fixed("verb_stress_c:log_rt")`).
 

@@ -22,6 +22,10 @@ RT_MAXIMUM    <- 5000
 EXCLUDED_STEM <- "t_52b_tocar_cut.wav"
 BLOCK_SIZE    <- 30
 GROUP_COLORS  <- c(L1 = "#2166ac", L2 = "#b2182b")
+# participants with an L1 number who are L2 learners
+L2_WITH_L1_NUMBER <- 102
+# participants left out of the analysis
+EXCLUDED_PARTICIPANTS <- 202
 
 PHASES <- list(
   pre      = c(loop = "exp_pre_loop", response = "resp_e",
@@ -185,13 +189,13 @@ suffix_onset <- bind_rows(
 # data
 long <- dir_ls(DATA_DIR, glob = "*StressLearning2025*.csv") |>
   map_dfr(read_participant) |>
-  filter(sound != EXCLUDED_STEM) |>
+  filter(sound != EXCLUDED_STEM, !participant %in% EXCLUDED_PARTICIPANTS) |>
   left_join(audio_delay, by = c("participant", "phase", "sound")) |>
   left_join(suffix_onset, by = "sound") |>
   group_by(participant) |>
   mutate(audio_delay = coalesce(audio_delay, median(audio_delay, na.rm = TRUE))) |>
   ungroup() |>
-  mutate(group  = if_else(participant < 200, "L1", "L2"),
+  mutate(group  = if_else(participant < 200 & !participant %in% L2_WITH_L1_NUMBER, "L1", "L2"),
          item   = factor(str_extract(sound, "(?<=[xt]_)\\d{2}")),
          cond   = str_extract(sound, "(?<=_\\d{2})[a-f]"),
          rt     = rt + clock_offset - audio_delay - suffix_onset,
